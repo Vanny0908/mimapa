@@ -27,7 +27,7 @@ test('registra manzanas dentro de parques, calles y pasajes desde el mismo formu
 });
 
 test('cada categoría y sus manzanas muestran su color',async({page})=>{
- await start(page);for(const [preset,color]of [['park','#11695e'],['urbanization','#4169a1'],['settlement','#a065a6']]){await page.locator('#add').click();await page.locator('[data-preset='+preset+']').click();await page.locator('[name=name]').fill('Prueba '+preset);await page.locator('#feature-form [type=submit]').click();await expect(page.locator('#detail .type-badge')).toHaveAttribute('style','--marker:'+color);}
+ await start(page);for(const [preset,color]of [['park','#11695e'],['urbanization','#4169a1'],['settlement','#96721e']]){await page.locator('#add').click();await page.locator('[data-preset='+preset+']').click();await page.locator('[name=name]').fill('Prueba '+preset);await page.locator('#feature-form [type=submit]').click();await expect(page.locator('#detail .type-badge')).toHaveAttribute('style','--marker:'+color);}
  await page.locator('#add').click();await page.locator('[name=inlineZoneKind]').selectOption('avenue');await page.locator('[name=inlineZoneName]').fill('A');await page.locator('[name=blockCode]').fill('C');await page.locator('#feature-form [type=submit]').click();await expect(page.locator('#detail .type-badge')).toHaveAttribute('style','--marker:#d05e56');await page.locator('#close-detail').click();await page.locator('#search').fill('Avenida A');await expect(page.locator('.group-result')).toContainText('Avenida');
 });
 
