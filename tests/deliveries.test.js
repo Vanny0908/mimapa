@@ -2,7 +2,7 @@ import { describe, it, expect, vi } from 'vitest';
 import { serialize, parseImport } from '../src/transfer.js';
 import { newFeature, searchFeatures } from '../src/utils.js';
 import { hierarchyLabel, validateHierarchy } from '../src/hierarchy.js';
-import { newRun, addPackage, changeStatus, pendingStops, validateRun, navigationLinks } from '../src/deliveries.js';
+import { newRun, addPackage, changeStatus, pendingStops, moveStop, validateRun, navigationLinks } from '../src/deliveries.js';
 import { groupStops, estimateRoute, roadRoute, ROUTING_BASE } from '../src/routing.js';
 const place=(data={})=>newFeature({name:'Lote 24',type:'lot',lat:-4.57722,lng:-81.27194,...data});
 describe('Zonas y sectores propios',()=>{
@@ -24,4 +24,9 @@ describe('Integración del proveedor de rutas (respuestas controladas)',()=>{
   it('usa los endpoints vigentes y conserva el orden y geometría de calles',async()=>{const fetchImpl=vi.fn().mockResolvedValueOnce({ok:true,json:async()=>({code:0,unassigned:[],routes:[{steps:[{type:'start'},{type:'job',job:2},{type:'job',job:1}]}]})}).mockResolvedValueOnce({ok:true,json:async()=>({features:[{geometry:{type:'LineString',coordinates:[[0,0],[.02,0],[.01,0]]},properties:{summary:{distance:3000,duration:600}}}]})});const result=await roadRoute(origin,stops,{key:'key-de-prueba',fetchImpl});expect(fetchImpl.mock.calls[0][0]).toBe(`${ROUTING_BASE}/vroom/v0`);expect(fetchImpl.mock.calls[1][0]).toContain('/openrouteservice/v2/directions/driving-car/geojson');expect(result.stopIds).toEqual(['two','one']);expect(result.geometry[1]).toEqual({lat:0,lng:.02});const request=JSON.parse(fetchImpl.mock.calls[0][1].body);expect(request.jobs[0]).not.toHaveProperty('name');});
   it('rechaza paradas inaccesibles sin inventar un recorrido',async()=>{const fetchImpl=vi.fn().mockResolvedValue({ok:true,json:async()=>({code:0,unassigned:[{id:1}],routes:[]})});await expect(roadRoute(origin,stops,{key:'key',fetchImpl})).rejects.toThrow('accesible');expect(fetchImpl).toHaveBeenCalledTimes(1);});
   it('explica las cuotas y exige una clave solo para el proveedor',async()=>{await expect(roadRoute(origin,stops,{key:''})).rejects.toThrow('clave');const fetchImpl=vi.fn().mockResolvedValue({ok:false,status:429});await expect(roadRoute(origin,stops,{key:'key',fetchImpl})).rejects.toThrow('cuota');});
+});
+
+it('ordena paradas manualmente desde el orden calculado, agrupando paquetes y conservando estados',()=>{
+ const a=place({lat:0,lng:.01}),b=place({lat:0,lng:.02}),c=place({lat:0,lng:.03});let run=addPackage(newRun(),a,'A1','A');run=addPackage(run,b,'B1','B');run=addPackage(run,a,'A2','A');run=addPackage(run,c,'C1','C');run=addPackage(run,c,'HECHO','C');run=changeStatus(run,run.packages.at(-1).id,'delivered');const ids=pendingStops(run).map(s=>s.id);run={...run,route:{provider:'estimate',stopIds:[ids[2],ids[0],ids[1]],distance:100,duration:null,geometry:[],calculatedAt:new Date().toISOString()}};
+ const moved=moveStop(run,ids[1],-1);expect(pendingStops(moved).map(s=>s.name)).toEqual(['C','B','A']);expect(pendingStops(moved)[2].packageIds).toHaveLength(2);expect(moved.route).toBeNull();expect([...moved.packages].sort((a,b)=>a.code.localeCompare(b.code))).toEqual([...run.packages].sort((a,b)=>a.code.localeCompare(b.code)));expect(pendingStops(changeStatus(moved,moved.packages.find(p=>p.code==='C1').id,'delivered')).map(s=>s.name)).toEqual(['B','A']);expect(moveStop(moved,ids[2],-1)).toBe(moved);expect(()=>moveStop(moved,'missing',1)).toThrow('pendiente');
 });

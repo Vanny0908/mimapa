@@ -31,3 +31,14 @@ export function changeStatus(run,id,status){
 export function removePackage(run,id){return validateRun({...run,route:null,packages:run.packages.filter(p=>p.id!==id)});}
 export function navigationLinks(point){if(!validPoint(point))throw new Error('Destino inválido.');const dest=`${point.lat},${point.lng}`;return {google:`https://www.google.com/maps/dir/?api=1&destination=${dest}&travelmode=driving`,apple:`https://maps.apple.com/?daddr=${dest}&dirflg=d`};}
 export function exportRun(run){const url=URL.createObjectURL(new Blob([JSON.stringify({app:'MiMapa',schemaVersion:1,deliveryRun:run},null,2)],{type:'application/json'}));const a=document.createElement('a');a.href=url;a.download='MiMapa-reparto.json';a.click();setTimeout(()=>URL.revokeObjectURL(url),1000);}
+
+export function moveStop(run,stopId,direction){
+ if(![-1,1].includes(direction))throw new Error('Movimiento de parada inválido.');
+ const stops=pendingStops(run),index=stops.findIndex(s=>s.id===stopId),target=index+direction;
+ if(index<0)throw new Error('La parada ya no está pendiente. Revisa tu reparto.');
+ if(target<0||target>=stops.length)return run;
+ [stops[index],stops[target]]=[stops[target],stops[index]];
+ const rank=new Map(stops.map((s,i)=>[s.id,i]));
+ const ordered=run.packages.filter(p=>p.status==='pending').sort((a,b)=>rank.get(stopKey(a))-rank.get(stopKey(b)));let cursor=0;
+ return validateRun({...run,route:null,packages:run.packages.map(p=>p.status==='pending'?ordered[cursor++]:p)});
+}

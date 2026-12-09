@@ -323,3 +323,7 @@ En la vista general se ocultan los puntos y contadores de grupos. Se pueden acti
 Las áreas ya dibujadas permanecen visibles en la vista general con bordes de su categoría y relleno suave, sin puntos ni contadores de grupos. Al buscar o abrir un grupo, sus áreas tienen un resaltado más fuerte. Puedes abrir un grupo tocando uno de sus perímetros guardados.
 
 El botón **Mis áreas**, junto a Capas, muestra u oculta los dibujos y marcadores guardados con un toque. Conserva la elección en ese navegador. La ubicación, los puntos temporales y las paradas de reparto siguen disponibles. Buscar y abrir un lugar registrado vuelve a activar sus áreas para poder verlo.
+
+## Orden manual de entregas
+
+En Reparto, usa **Ordenar entregas** y los botones **Subir / Bajar** de cada parada. La lista, la siguiente entrega y los números del mapa siguen el orden elegido. Los paquetes de un mismo punto se mueven juntos y conservan sus códigos y estados. El orden queda guardado y se sincroniza con la cuenta, incluso si lo cambias sin conexión. Al modificar un orden calculado se retira ese recorrido previo; puedes navegar a cada destino con el orden manual o calcular de nuevo cuando quieras.
