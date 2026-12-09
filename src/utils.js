@@ -22,6 +22,9 @@ export function searchFeatures(features, query) {
     return tokens.every(t => words.some(w => w.startsWith(t)));
   });
 }
+// Campos transitorios del formulario: no forman parte de un lugar ni de su copia de seguridad.
+const EDITOR_FIELDS=new Set(['customNumbering','inlineZoneName','inlineZoneKind']);
+export function cleanEditorFields(feature){return Object.keys(feature).some(k=>EDITOR_FIELDS.has(k))?Object.fromEntries(Object.entries(feature).filter(([key])=>!EDITOR_FIELDS.has(key))):feature;}
 export function validateFeature(f) {
   if (typeof f.id !== 'string' || !/^[-\w]{1,128}$/.test(f.id)) throw new Error('Identificador inválido.');
   if (!Number.isInteger(f.version) || f.version < 0 || typeof f.deleted !== 'boolean') throw new Error('Versión o estado de papelera inválido.');

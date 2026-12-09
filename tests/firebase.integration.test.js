@@ -4,7 +4,7 @@ import { readFileSync } from 'node:fs';
 import { initializeTestEnvironment } from '@firebase/rules-unit-testing';
 import { initializeApp, deleteApp } from 'firebase/app';
 import { getAuth, connectAuthEmulator, createUserWithEmailAndPassword, signInWithEmailAndPassword, signOut } from 'firebase/auth';
-import { getFirestore, connectFirestoreEmulator, terminate } from 'firebase/firestore';
+import { getFirestore, connectFirestoreEmulator, terminate, doc, setDoc, serverTimestamp } from 'firebase/firestore';
 const state=vi.hoisted(()=>({db:null}));
 vi.mock('../src/auth.js',()=>({get db(){return state.db;}}));
 import { Repository } from '../src/repository.js';
@@ -49,6 +49,11 @@ it('sincroniza paquetes y entregas en la colección privada de repartos',async()
     await until(()=>left.queue.length===0&&right.features[0]?.packages.length===1);expect(right.features[0].packages[0].code).toBe('PRUEBA-1');
     const run=right.features[0];await right.save(changeStatus(run,run.packages[0].id,'delivered'));await until(()=>left.features[0]?.packages[0].status==='delivered');expect(left.features[0].version).toBe(2);
   }finally{left.stop?.();right.stop?.();}
+},30000);
+it('recupera una cola rechazada por campos internos y la sincroniza conservando el parque',async()=>{
+ const {writeWorkspace}=await import('../src/storage.js'),prefix='recovery-integration:',park={...newFeature({type:'park',name:'Parque 70 recuperado',addressNumber:'1-100',lat:-4.577,lng:-81.271,geometry:[{lat:-4.577,lng:-81.271},{lat:-4.5771,lng:-81.271},{lat:-4.577,lng:-81.2711}]}),version:1,customNumbering:'1-100',inlineZoneName:'',inlineZoneKind:'urbanization'},operation={id:'recover-'+crypto.randomUUID(),baseVersion:0,feature:park};
+ await expect(setDoc(doc(databases[0],'users',owner.uid,'mapFeatures',park.id),{...park,mutationId:operation.id,serverCreatedAt:serverTimestamp(),serverUpdatedAt:serverTimestamp()})).rejects.toMatchObject({code:'permission-denied'});
+ await writeWorkspace(prefix+owner.uid,{features:[park],queue:[operation]});const recovered=new Repository({scopePrefix:prefix});state.db=databases[0];try{await recovered.start(owner);await until(()=>recovered.queue.length===0&&a.features.some(p=>p.id===park.id));const saved=a.features.find(p=>p.id===park.id);expect(saved).toMatchObject({name:park.name,version:1,addressNumber:'1-100',geometry:park.geometry});expect(saved).not.toHaveProperty('customNumbering');}finally{recovered.stop?.();}
 },30000);
 it('rechaza una contraseña incorrecta y permite cerrar sesión',async()=>{
   await expect(signInWithEmailAndPassword(auths[1],owner.email,'incorrecta')).rejects.toBeDefined();await signOut(auths[1]);expect(auths[1].currentUser).toBeNull();

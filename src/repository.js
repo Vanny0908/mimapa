@@ -1,7 +1,7 @@
 import { collection, doc, onSnapshot, runTransaction, serverTimestamp } from 'firebase/firestore';
 import { db } from './auth.js';
 import { readWorkspace, writeWorkspace } from './storage.js';
-import { uid, validateFeature, canApply } from './utils.js';
+import { uid, validateFeature, canApply, cleanEditorFields } from './utils.js';
 export class Repository extends EventTarget {
   features = []; queue = []; conflicts = []; scope = 'local'; status = 'local'; busy = false; ready = false; generation = 0;
   constructor({ collectionName = 'mapFeatures', scopePrefix = '', validator = validateFeature } = {}) {
@@ -13,7 +13,11 @@ export class Repository extends EventTarget {
     this.user = user; this.database = db; this.scope = this.scopePrefix + (user?.uid || 'local'); this.features = []; this.queue = []; this.conflicts = []; this.error = ''; this.emit();
     const cached = await readWorkspace(this.scope);
     if (gen !== this.generation) return;
-    this.features = cached.features; this.queue = cached.queue; this.ready = true; this.status = user ? 'connecting' : 'local'; this.emit();
+    const clean=this.collectionName==='mapFeatures'?cleanEditorFields:f=>f;
+    this.features=cached.features.map(clean);this.queue=cached.queue.map(op=>{const feature=clean(op.feature);return feature===op.feature?op:{...op,feature};});
+    if(this.features.some((f,i)=>f!==cached.features[i])||this.queue.some((op,i)=>op!==cached.queue[i]))await this.persist();
+    if(gen!==this.generation)return;
+    this.ready = true; this.status = user ? 'connecting' : 'local'; this.emit();
     if (user) {
       this.stop = onSnapshot(collection(this.database, 'users', user.uid, this.collectionName), { includeMetadataChanges: true }, async snap => {
         if (gen !== this.generation) return;
@@ -33,6 +37,7 @@ export class Repository extends EventTarget {
   async save(feature) {
     if (this.writable === false) throw new Error('Modo de solo lectura. Cierra otras pestañas de MiMapa y recarga. Se requiere un navegador con Web Locks.');
     if (!this.ready) throw new Error('Espera a que se abra el almacenamiento.');
+    if(this.collectionName==='mapFeatures')feature=cleanEditorFields(feature);
     this.validator(feature);
     const old = this.features.find(f => f.id === feature.id);
     if (old && feature.version !== old.version) throw new Error('Este lugar cambió mientras lo editabas. Abre de nuevo su formulario para revisar la versión actual.');
