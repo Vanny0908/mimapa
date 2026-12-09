@@ -22,3 +22,5 @@ it('permite la misma letra de manzana en grupos diferentes aunque sus puntos coi
 it('guardar una sección del parque no exige código de manzana ni nombre nuevo',()=>{const park=newFeature({type:'park',name:'24'}),data=prepareEditorData(raw({type:'block',name:'',blockCode:'',parentId:park.id,numbering:'odd'}),[park]);expect(data).toMatchObject({type:'sector',parentId:park.id,numbering:'odd',name:'Números impares',blockCode:''});});
 
 it('registra una avenida con la clasificación existente y color propio sin cambiar las reglas',()=>{const result=inlineZone(raw({inlineZoneKind:'avenue',inlineZoneName:'A'}),[]);expect(result.zone).toMatchObject({type:'street',areaKind:'street',name:'Avenida A',color:'#d05e56'});expect(inlineZone(raw({inlineZoneKind:'avenue',inlineZoneName:'A'}),[result.zone]).isNew).toBe(false);});
+
+it('el acceso directo Avenida guarda una vía compatible y sin duplicar el prefijo',()=>{for(const name of ['Mariscal Castilla','Avenida Mariscal Castilla']){expect(prepareEditorData(raw({type:'avenue',name}),[])).toMatchObject({type:'street',name:'Avenida Mariscal Castilla',color:'#d05e56'});}});

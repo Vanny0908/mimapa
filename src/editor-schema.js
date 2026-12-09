@@ -20,6 +20,7 @@ export function containingZone(feature,features){const byId=new Map(features.map
 export function prepareEditorData(raw,features,ignoreId){
  const data={...raw};delete data.inlineZoneName;delete data.inlineZoneKind;for(const key of ['name','blockCode','urbanization','sector','description','references','blockId','parentId','addressNumber'])data[key]=String(data[key]||'').trim();
  if(data.type==='block'&&!data.blockCode&&features.some(f=>!f.deleted&&f.id===(data.parentId||data.blockId)&&f.type==='park')){data.type='sector';data.name=NUMBERING[data.numbering||'none'];}
+ if(data.type==='avenue'){if(!data.name)throw new Error('Escribe el nombre de la avenida.');data.type='street';if(!/^\s*(avenida\b|av\.)/i.test(data.name))data.name=`Avenida ${data.name}`;}
  data.lat=Number(data.lat);data.lng=Number(data.lng);data.opacity=Number(data.opacity);for(const k of Object.keys(DEFAULT_LOCATION))data[k]=String(data[k]||DEFAULT_LOCATION[k]).trim();
  if(data.type==='zone'){
    if(!areaNameKey(data.name))throw new Error('Escribe el nombre de la urbanización o A.A.H.H.; por ejemplo, Alejandro Taboada.');
