@@ -1,3 +1,4 @@
+import {categoryColor,CATEGORY_COLORS} from '../src/colors.js';
 import { describe, it, expect } from 'vitest';
 import { newFeature, normalize, searchFeatures, duplicateKey, validateFeature, canApply, escapeHTML } from '../src/utils.js';
 import { serialize, parseImport } from '../src/transfer.js';
@@ -20,3 +21,5 @@ describe('Concurrencia e idempotencia',()=>{
 });
 
 it('conserva anotaciones pendientes completas en búsquedas y copias',()=>{const f=newFeature({type:'pending',name:'Urb. Aproviser 1ra etapa mz. C',lat:-4.57,lng:-81.27,color:'#e49b38'});expect(searchFeatures([f],'pendiente Aproviser C')).toEqual([f]);for(const format of ['json','csv','geojson'])expect(parseImport(serialize([f],format),`mapa.${format}`,[])[0].feature).toEqual(f);});
+
+it('asigna colores por categoría e hereda el grupo sin tocar los datos guardados',()=>{const zone=newFeature({type:'zone',name:'Zona',areaKind:'urbanization',color:'#11695e'}),block=newFeature({name:'Mz. A',parentId:zone.id}),section=newFeature({type:'sector',name:'Por identificar',parentId:'park'}),park=newFeature({id:'park',type:'park',name:'59',color:'#e49b38',description:'Anotación original: Parque 59'});expect(categoryColor(zone)).toBe(CATEGORY_COLORS.urbanization);expect(categoryColor(block,[zone,block])).toBe(CATEGORY_COLORS.urbanization);expect(categoryColor(section,[park,section])).toBe(CATEGORY_COLORS.park);expect(categoryColor(park)).toBe(CATEGORY_COLORS.park);expect(park.color).toBe('#e49b38');expect(categoryColor({...zone,areaKind:'settlement'})).toBe(CATEGORY_COLORS.settlement);expect(categoryColor({type:'street',name:'Avenida A'})).toBe(CATEGORY_COLORS.avenue);expect(categoryColor({type:'street',name:'Av. A'})).toBe(CATEGORY_COLORS.avenue);expect(categoryColor({...park,type:'pending'})).toBe(null);expect(categoryColor({...block,parentId:block.id},[block])).toBe(null);});

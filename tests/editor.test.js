@@ -20,3 +20,5 @@ for(const [kind,type] of [['park','park'],['street','street'],['passage','street
 it('permite la misma letra de manzana en grupos diferentes aunque sus puntos coincidan',()=>{const f=newFeature({type:'block',name:'Mz. A',blockCode:'A',lat:-4.57,lng:-81.27,parentId:'park-one'});expect(duplicateKey(f)).not.toBe(duplicateKey({...f,parentId:'street-two'}));});
 
 it('guardar una sección del parque no exige código de manzana ni nombre nuevo',()=>{const park=newFeature({type:'park',name:'24'}),data=prepareEditorData(raw({type:'block',name:'',blockCode:'',parentId:park.id,numbering:'odd'}),[park]);expect(data).toMatchObject({type:'sector',parentId:park.id,numbering:'odd',name:'Números impares',blockCode:''});});
+
+it('registra una avenida con la clasificación existente y color propio sin cambiar las reglas',()=>{const result=inlineZone(raw({inlineZoneKind:'avenue',inlineZoneName:'A'}),[]);expect(result.zone).toMatchObject({type:'street',areaKind:'street',name:'Avenida A',color:'#d05e56'});expect(inlineZone(raw({inlineZoneKind:'avenue',inlineZoneName:'A'}),[result.zone]).isNew).toBe(false);});

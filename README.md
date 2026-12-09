@@ -303,3 +303,9 @@ Un parque sigue siendo un único grupo aunque tenga varios rectángulos. Las ár
 Las áreas de un parque muestran el nombre del parque como título (por ejemplo, **Parque 23**), también en la ficha y el marcador. **Numeración: Pares / Impares / Sin especificar** es un dato separado. En edición se muestra el parque y la numeración debajo del perímetro, sin usar la paridad como nombre principal. Se conservan las áreas y sus datos existentes.
 
 Al seleccionar un parque existente desde el formulario inicialmente abierto como manzana, una sección sin código se trata automáticamente como parte del mismo parque. No exige código de manzana ni otro nombre. También **Ver lugares dentro → Agregar un lugar dentro** abre directamente la distribución del parque. Los campos de tipo y nombre nuevos se ocultan para esta operación.
+
+## Colores por categoría
+
+Parques: verde; urbanizaciones: azul; A.A.H.H.: morado; avenidas: coral. Las manzanas, secciones y otros lugares asociados heredan el color de su grupo. Los puntos temporales siguen naranjas mientras están pendientes. La vista aplica esta paleta también a registros anteriores sin reescribirlos en bloque; al editar y guardar se conserva el color de categoría. Las entregas mantienen su resaltado azul de ruta. La guía está en Capas.
+
+En el registro conjunto, elige **Avenida** y escribe su nombre. Se guarda como una vía con el nombre Avenida, compatible con las reglas actuales de Firebase. No requiere volver a importar tus datos ni actualizar las reglas.

@@ -2,6 +2,7 @@ import L from 'leaflet';
 import 'leaflet/dist/leaflet.css';
 import '@geoman-io/leaflet-geoman-free/dist/leaflet-geoman.css';
 import { DEFAULT_CENTER, VIEW_STORAGE_KEY, TYPES } from './config.js';
+import { categoryColor } from './colors.js';
 import { familyIds, mapGroups } from './areas.js';
 import { escapeHTML, title } from './utils.js';
 import { createElement, LandPlot, House, DoorOpen, Route, Store, Trees, Flag, MapPin, Map as MapIcon, Layers } from 'lucide';
@@ -58,7 +59,7 @@ export class MapView {
   armPlacement(callback){this.cancelDrawing();this.placement=callback;this.render();}
   setRouteGroups(ids){this.routeGroups=ids;this.render();}
 
-  update(features, enabled) { this.features = features; this.enabled = enabled;this.grouping=mapGroups(features); this.selectedFamilyIds=familyIds(this.selected,features);this.render(); }
+  update(features, enabled) { const colorIndex=new Map(features.map(f=>[f.id,f]));this.features = features.map(f=>({...f,color:categoryColor(f,colorIndex)||f.color})); this.enabled = enabled;this.grouping=mapGroups(this.features); this.selectedFamilyIds=familyIds(this.selected,features);this.render(); }
   collapsedGroup(id,zoom){
     const group=this.grouping?.groups.get(id);if(!group)return false;
     if(!this.enabled.has(group.root.type)&&this.selected!==id&&!this.routeGroups?.has(id))return false;

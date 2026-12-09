@@ -1,3 +1,4 @@
+import { categoryColor } from './colors.js';
 import { DEFAULT_LOCATION, COLORS } from './config.js';
 import { normalize, newFeature } from './utils.js';
 import { ancestors, parentId, AREA_KINDS, NUMBERING } from './hierarchy.js';
@@ -36,16 +37,17 @@ export function prepareEditorData(raw,features,ignoreId){
      if(data.parentId&&features.some(f=>!f.deleted&&f.id!==ignoreId&&f.type==='block'&&parentId(f)===data.parentId&&normalize(f.blockCode)===normalize(data.blockCode)))throw new Error('Esa manzana ya existe en el grupo seleccionado. Abre su ficha para editarla o usa otro código.');
    }else if(parent?.type==='block')data.blockCode=parent.blockCode;
  }
+ data.color=categoryColor(data,features)||data.color;
  return data;
 }
 
 export function inlineZone(raw,features){
  if(raw.type!=='block'||raw.parentId||raw.blockId||!String(raw.inlineZoneName||'').trim())return null;
- const name=String(raw.inlineZoneName).trim(),kind=Object.hasOwn(AREA_KINDS,raw.inlineZoneKind)?raw.inlineZoneKind:'urbanization';
+ const enteredName=String(raw.inlineZoneName).trim(),name=raw.inlineZoneKind==='avenue'&&!/^\s*(avenida\b|av\.)/i.test(enteredName)?`Avenida ${enteredName}`:enteredName,kind=raw.inlineZoneKind==='avenue'?'street':Object.hasOwn(AREA_KINDS,raw.inlineZoneKind)?raw.inlineZoneKind:'urbanization';
  const type=kind==='park'?'park':['street','passage'].includes(kind)?'street':'zone';
  const matches=type==='park'?matchingParks(name,features,raw):type==='zone'?matchingZones(name,kind,features,raw):features.filter(f=>!f.deleted&&f.type==='street'&&(f.areaKind===kind||(kind==='street'&&(!f.areaKind||f.areaKind==='other')))&&areaNameKey(f.name)===areaNameKey(name)&&Object.keys(DEFAULT_LOCATION).every(k=>normalize(f[k]||DEFAULT_LOCATION[k])===normalize(raw[k]||DEFAULT_LOCATION[k])));
  if(matches.length>1)throw new Error('Hay varias zonas con ese nombre. Elige la correcta en el grupo existente.');
  if(matches.length)return {zone:matches[0],isNew:false};
  if(!areaNameKey(name))throw new Error('Escribe el nombre de la zona, además de su tipo.');
- return {zone:newFeature({type,name,urbanization:type==='zone'?name:'',areaKind:kind,lat:Number(raw.lat),lng:Number(raw.lng),district:raw.district||DEFAULT_LOCATION.district,province:raw.province||DEFAULT_LOCATION.province,department:raw.department||DEFAULT_LOCATION.department,color:raw.color||COLORS[0]}),isNew:true};
+ return {zone:newFeature({type,name,urbanization:type==='zone'?name:'',areaKind:kind,lat:Number(raw.lat),lng:Number(raw.lng),district:raw.district||DEFAULT_LOCATION.district,province:raw.province||DEFAULT_LOCATION.province,department:raw.department||DEFAULT_LOCATION.department,color:categoryColor({type,name,areaKind:kind})||raw.color||COLORS[0]}),isNew:true};
 }

@@ -1,3 +1,4 @@
+import { isAvenue } from './colors.js';
 import { ancestors, parentId, AREA_KINDS } from './hierarchy.js';
 import { searchFeatures } from './utils.js';
 export function familyIds(rootId,features){
@@ -5,7 +6,7 @@ export function familyIds(rootId,features){
   for(const f of features){if(f.deleted)continue;const parent=parentId(f);if(!children.has(parent))children.set(parent,[]);children.get(parent).push(f.id);}
   const found=new Set(),queue=[rootId];for(let i=0;i<queue.length;i++){const id=queue[i];if(found.has(id))continue;found.add(id);queue.push(...(children.get(id)||[]));}return found;
 }
-export function areaLabel(f){return `${f.type==='zone'?(AREA_KINDS[f.areaKind]||'Zona'):f.type==='park'?'Parque':f.type==='street'?(AREA_KINDS[f.areaKind]||'Calle'):'Sector'} · ${f.name}`;}
+export function areaLabel(f){return `${f.type==='zone'?(AREA_KINDS[f.areaKind]||'Zona'):f.type==='park'?'Parque':f.type==='street'?(isAvenue(f)?'Avenida':AREA_KINDS[f.areaKind]||'Calle'):'Sector'} · ${f.name}`;}
 export function searchGroups(features,query){
   const byId=new Map(features.map(f=>[f.id,f])),groups=new Map(),result=[];
   for(const f of searchFeatures(features,query)){
