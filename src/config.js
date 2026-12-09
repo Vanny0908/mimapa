@@ -4,7 +4,7 @@ export const TYPES = {
   zone: { label: 'Zona / urbanización', icon: 'map' }, sector: { label: 'Sector', icon: 'layers' },
   block: { label: 'Manzana', icon: 'grid-2x2' }, lot: { label: 'Lote', icon: 'land-plot' },
   house: { label: 'Vivienda', icon: 'house' }, entrance: { label: 'Entrada', icon: 'door-open' },
-  street: { label: 'Calle / cuadra', icon: 'route' }, business: { label: 'Negocio', icon: 'store' },
+  street: { label: 'Calle', icon: 'route' }, business: { label: 'Negocio', icon: 'store' },
   park: { label: 'Parque', icon: 'trees' }, reference: { label: 'Referencia', icon: 'flag' }, custom: { label: 'Punto personal', icon: 'map-pin' }
 };
 // Centro urbano de Talara. Solo es la vista inicial; se puede registrar en cualquier lugar.

@@ -239,7 +239,7 @@ function openEditor(f=null,point=null) {
     onCreateParent:()=>{const context=capture();editorReturn=context;pendingGeometry=null;openEditor({...editorValues(null,context.point),type:'zone',areaKind:'urbanization'},context.point);}
   });
   const updateKind=()=>identity.sync();form.elements.type.onchange=updateKind;updateKind();
-  for(const button of form.querySelectorAll('[data-preset]'))button.onclick=()=>{const preset=button.dataset.preset;form.elements.type.value=['urbanization','settlement'].includes(preset)?'zone':preset;if(['urbanization','settlement'].includes(preset))form.elements.areaKind.value=preset;if(preset==='park')form.elements.areaKind.value='park';updateKind();};
+  for(const button of form.querySelectorAll('[data-preset]'))button.onclick=()=>{const preset=button.dataset.preset;form.elements.type.value=['urbanization','settlement'].includes(preset)?'zone':preset;if(['urbanization','settlement'].includes(preset))form.elements.areaKind.value=preset;if(preset==='park')form.elements.areaKind.value='park';if(preset==='street')form.elements.areaKind.value='street';updateKind();};
   const beginDrawing=()=>{
     const fields=Object.fromEntries(new FormData(form));const draft={...value,...fields,lat:Number(fields.lat),lng:Number(fields.lng),opacity:Number(fields.opacity),id:f?.id};
     closeModal();closeDetail();setMode(f?.id?'edit':'register');drawDraft=draft;map.draw();$('#mode-hint').hidden=true;
