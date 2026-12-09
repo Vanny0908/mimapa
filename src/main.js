@@ -10,7 +10,7 @@ import { acquireWriter } from './storage.js';
 import { MapView } from './map.js';
 import { Geolocation } from './geolocation.js';
 import { download, parseImport } from './transfer.js';
-import { NUMBERING, AREA_KINDS, CONTAINER_TYPES, hierarchyLabel, validateHierarchy, isSectionGroup, sectionParent, numberingLabel } from './hierarchy.js';
+import { NUMBERING, AREA_KINDS, CONTAINER_TYPES, hierarchyLabel, validateHierarchy, isSectionGroup, sectionParent, numberingLabel, isStreet, sectionGroupLabel } from './hierarchy.js';
 import { validateRun } from './deliveries.js';
 import { DeliveryPanel } from './delivery-ui.js';
 import { editorValues, prepareEditorData, inlineZone } from './editor-schema.js';
@@ -24,7 +24,7 @@ const refreshIcons = () => createIcons({ icons: { ...icons, Grid2x2: Grid2X2 }, 
 const $ = s => document.querySelector(s);
 const parkOf=f=>sectionParent(f,repo.features);
 const colorFor=f=>categoryColor(f,repo.features)||f.color;
-const placeTypeLabel=f=>isAvenue(f)?'Avenida':parkOf(f)?(isAvenue(parkOf(f))?'Avenida':'Parque'):f.type==='street'&&f.areaKind==='passage'?'Pasaje':TYPES[f.type].label;
+const placeTypeLabel=f=>isAvenue(f)?'Avenida':parkOf(f)?sectionGroupLabel(parkOf(f)):f.type==='street'&&f.areaKind==='passage'?'Pasaje':TYPES[f.type].label;
 function labelledTitle(f){
   const park=parkOf(f);if(park)return labelledTitle(park);
   const label=f.type==='park'?'Parque':f.type==='street'?(isAvenue(f)?'Avenida':f.areaKind==='passage'?'Pasaje':'Calle'):f.type==='zone'?({urbanization:'Urbanización',settlement:'A.A.H.H.',park:'Parque',street:'Calle',passage:'Pasaje',other:'Zona'}[f.areaKind]||'Zona'):'';
@@ -193,9 +193,9 @@ function showDetail(f,focus=true,individual=false) {
   if(['zone','park','street'].includes(f.type)&&!isSectionGroup(f)){
     const expand=document.createElement('button');expand.id='toggle-group-map';expand.className='secondary full-width';expand.textContent=map.expandedGroups.has(f.id)?'Agrupar de nuevo en el mapa':'Mostrar manzanas / áreas en el mapa';expand.onclick=()=>{map.toggleGroup(f.id);showDetail(f,false);};$('#detail').append(expand);
   }
-  if(['park','sector'].includes(f.type)||isAvenue(f)){const policy=document.createElement('p');policy.className='small muted';policy.textContent=`Numeración: ${(isSectionGroup(f)||parkOf(f))?numberingLabel(f):NUMBERING[f.numbering||'none']}`;$('#detail').append(policy);}
+  if(['park','sector'].includes(f.type)||isAvenue(f)||isStreet(f)){const policy=document.createElement('p');policy.className='small muted';policy.textContent=`Numeración: ${(isSectionGroup(f)||parkOf(f))?numberingLabel(f):NUMBERING[f.numbering||'none']}`;$('#detail').append(policy);}
   if(isSectionGroup(f)){
-    const side=document.createElement('button');side.id=isAvenue(f)?'add-avenue-section':'add-park-side';side.className='primary full-width';side.textContent=isAvenue(f)?'Marcar otro tramo de esta avenida':'Marcar área de numeración del parque';side.onclick=()=>{editorReturn=null;pendingGeometry=null;setMode('register');const point={lat:f.lat,lng:f.lng},count=repo.features.filter(p=>!p.deleted&&p.parentId===f.id&&p.type==='sector').length+(f.geometry?1:0);openEditor({...editorValues(null,point),type:'sector',name:'Por identificar',numbering:'none',parentId:f.id},point);};$('#detail').append(side);
+    const side=document.createElement('button');side.id=isAvenue(f)?'add-avenue-section':isStreet(f)?'add-street-section':'add-park-side';side.className='primary full-width';side.textContent=isAvenue(f)?'Marcar otro tramo de esta avenida':isStreet(f)?'Marcar otro tramo de esta calle':'Marcar área de numeración del parque';side.onclick=()=>{editorReturn=null;pendingGeometry=null;setMode('register');const point={lat:f.lat,lng:f.lng},count=repo.features.filter(p=>!p.deleted&&p.parentId===f.id&&p.type==='sector').length+(f.geometry?1:0);openEditor({...editorValues(null,point),type:'sector',name:'Por identificar',numbering:'none',parentId:f.id},point);};$('#detail').append(side);
   }
   if(f.type==='pending'){
     const note=document.createElement('p');note.className='small muted';note.textContent='Anotación rápida pendiente. Completa su urbanización, manzana y área cuando tengas tiempo.';$('#detail').append(note);
@@ -281,7 +281,7 @@ function performSearch(){
   target.innerHTML=groups.length?groups.map(group=>{
     if(!group.root)return group.matches.map(result).join('');
     const ids=familyIds(group.root.id,repo.features),blocks=repo.features.filter(f=>!f.deleted&&f.type==='block'&&ids.has(f.id)).length;
-    const visibleMatches=isSectionGroup(group.root)?group.matches.filter(f=>f.type!=='sector'):group.matches;const parts=repo.features.filter(f=>!f.deleted&&f.type==='sector'&&ids.has(f.id)).length+(isSectionGroup(group.root)&&group.root.geometry?.length?1:0),groupSummary=blocks||!parts?`${blocks} manzanas`:`${parts} ${isAvenue(group.root)?'tramos':'secciones'}`;
+    const visibleMatches=isSectionGroup(group.root)?group.matches.filter(f=>f.type!=='sector'):group.matches;const parts=repo.features.filter(f=>!f.deleted&&f.type==='sector'&&ids.has(f.id)).length+(isSectionGroup(group.root)&&group.root.geometry?.length?1:0),groupSummary=blocks||!parts?`${blocks} manzanas`:`${parts} ${isAvenue(group.root)||isStreet(group.root)?'tramos':'secciones'}`;
     return `<section class="search-group"><button class="group-result" data-result="${esc(group.root.id)}"><span><strong>${esc(areaLabel(group.root))}</strong><small>${groupSummary} · ver grupo completo</small></span>${icon('layers')}</button>${visibleMatches.slice(0,3).map(result).join('')}${visibleMatches.length>3?`<button class="text-button" data-result="${esc(group.root.id)}">Ver ${group.matches.length} coincidencias en este grupo</button>`:''}</section>`;
   }).join(''):'<div class="empty-search">No hay coincidencias en tus registros.</div>';
   target.querySelectorAll('[data-result]').forEach(button=>button.onclick=()=>{$('#search').blur();target.hidden=true;showDetail(repo.features.find(f=>f.id===button.dataset.result),true,button.dataset.individual==='true');});refreshIcons();

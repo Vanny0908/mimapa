@@ -330,3 +330,5 @@ En Reparto, usa **Ordenar entregas** y los botones **Subir / Bajar** de cada par
 
 ### Numeración y edición de tramos
 En modo Editar, tocar un perímetro selecciona ese tramo sin seleccionar los demás. La búsqueda por nombre conserva la vista del grupo completo. Numeración → Otros permite texto libre y rangos como 1-100; se guardan en addressNumber con numbering none para mantener compatibilidad con las reglas actuales de Firebase. Al buscar Avenida A 91, un rango 1-100 se ofrece como resultado individual y se resalta su área; no se infiere la ubicación exacta de una casa. Los extremos son inclusivos: si dos rangos se superponen, aparecen ambas coincidencias.
+
+Las calles también admiten Pares, Impares, Pares e impares, Sin especificar y Otros. Cada lado se registra como un tramo de la misma calle, con edición independiente y una sola agrupación en el buscador.

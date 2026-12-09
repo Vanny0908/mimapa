@@ -1,6 +1,6 @@
 import { describe, it, expect } from 'vitest';
 import { DEFAULT_LOCATION } from '../src/config.js';
-import { editorValues, matchingZones, prepareEditorData, inlineZone, matchingAvenues } from '../src/editor-schema.js';
+import { editorValues, matchingZones, prepareEditorData, inlineZone, matchingAvenues, matchingStreets } from '../src/editor-schema.js';
 import { newFeature, duplicateKey } from '../src/utils.js';
 const zone=(overrides={})=>newFeature({type:'zone',name:'Alejandro Taboada',areaKind:'urbanization',lat:-4.57,lng:-81.27,...overrides});
 const raw=data=>({...editorValues(null,{lat:-4.57,lng:-81.27}),...data});
@@ -28,3 +28,5 @@ it('el acceso directo Avenida guarda una vía compatible y sin duplicar el prefi
 it('reutiliza la misma avenida con abreviaturas y permite secciones sin código',()=>{const avenue=newFeature({type:'street',name:'Avenida Bolognesi'});expect(matchingAvenues('Av. Bolognesi',[avenue])).toEqual([avenue]);expect(prepareEditorData(raw({type:'block',blockCode:'',name:'',parentId:avenue.id,numbering:'even'}),[avenue])).toMatchObject({type:'sector',parentId:avenue.id,numbering:'even',color:'#d05e56'});});
 
 it('conserva rangos de numeración al editar y usa campos compatibles con Firebase',()=>{const data=prepareEditorData(raw({type:'avenue',name:'A',numbering:'other',customNumbering:'1-100'}),[]);expect(data).toMatchObject({type:'street',numbering:'none',addressNumber:'1-100'});expect(data).not.toHaveProperty('customNumbering');expect(editorValues(data,{lat:0,lng:0}).numbering).toBe('other');expect(prepareEditorData({...data,numbering:'even'},[]).addressNumber).toBe('');expect(()=>prepareEditorData(raw({type:'avenue',name:'A',numbering:'other',customNumbering:''}),[])).toThrow('Escribe la numeración');});
+
+it('reutiliza Calle 7 para lados pares e impares y excluye avenidas y pasajes',()=>{const street=newFeature({type:'street',name:'Calle 7',areaKind:'street'}),avenue=newFeature({type:'street',name:'Avenida 7'}),passage=newFeature({type:'street',name:'Pasaje 7',areaKind:'passage'});expect(matchingStreets('7',[street,avenue,passage])).toEqual([street]);expect(matchingStreets('Calle 7',[street],DEFAULT_LOCATION,street.id)).toEqual([]);expect(()=>prepareEditorData(raw({type:'street',name:'7'}),[street])).toThrow('Esta calle ya existe');for(const numbering of ['even','odd'])expect(prepareEditorData(raw({type:'block',name:'',blockCode:'',parentId:street.id,numbering}),[street])).toMatchObject({type:'sector',parentId:street.id,numbering});});

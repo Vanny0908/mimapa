@@ -2,7 +2,7 @@ import L from 'leaflet';
 import 'leaflet/dist/leaflet.css';
 import '@geoman-io/leaflet-geoman-free/dist/leaflet-geoman.css';
 import { DEFAULT_CENTER, VIEW_STORAGE_KEY, TYPES } from './config.js';
-import { isSectionGroup } from './hierarchy.js';
+import { isSectionGroup, sectionGroupTitle } from './hierarchy.js';
 import { categoryColor, isAvenue } from './colors.js';
 import { familyIds, mapGroups } from './areas.js';
 import { escapeHTML, title } from './utils.js';
@@ -113,7 +113,7 @@ export class MapView {
     }
   }
   marker(f,position=null,unified=false) {
-    const park=f.type==='sector'?(this.features||[]).find(p=>p.id===f.parentId&&isSectionGroup(p)&&!p.deleted):null;const markerTitle=park?(isAvenue(park)||/^parque\s/i.test(park.name)?park.name:`Parque ${park.name}`):title(f);
+    const park=f.type==='sector'?(this.features||[]).find(p=>p.id===f.parentId&&isSectionGroup(p)&&!p.deleted):null;const markerTitle=park?sectionGroupTitle(park):title(f);
     const label = f.type === 'block' ? escapeHTML(f.blockCode || f.name) : createElement(categoryIcons[park?park.type:f.type]).outerHTML;
     const marker = L.marker(position||[f.lat,f.lng], { interactive:!this.drawing&&!this.placement, zIndexOffset:this.selected===f.id?1000:0, draggable: !unified && !this.drawing && this.mode === 'edit' && this.selected === f.id, icon: L.divIcon({ className: '', html: `<span class="feature-marker ${unified?'unified-group':''} ${f.type==='pending'?'pending-marker':''} ${this.selected === f.id ? 'selected' : ''} ${this.selectedFamilyIds?.has(f.id)?'in-group':''} ${this.routeGroups?.has(f.id)?'in-route':''}" style="--marker:${f.color}" aria-label="${escapeHTML(markerTitle)}">${label}</span>`, iconSize: [40,34], iconAnchor: [20,17] }) }).addTo(this.layers);
     marker.bindTooltip(escapeHTML(markerTitle), { direction: 'top', permanent:false, className: ['zone','sector','street'].includes(f.type)?'area-label':'' }); marker.on('click', () => {if(!this.drawing&&!this.placement)this.onSelect(f);});

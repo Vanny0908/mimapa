@@ -1,7 +1,7 @@
 import { categoryColor, isAvenue } from './colors.js';
 import { DEFAULT_LOCATION, COLORS } from './config.js';
 import { normalize, newFeature } from './utils.js';
-import { ancestors, parentId, AREA_KINDS, NUMBERING, isSectionGroup, hasCustomNumbering } from './hierarchy.js';
+import { ancestors, parentId, AREA_KINDS, NUMBERING, isSectionGroup, hasCustomNumbering, isStreet } from './hierarchy.js';
 export function editorValues(feature,point){
  const defaults={type:'block',name:'',blockCode:'',urbanization:'',sector:'',lat:point.lat,lng:point.lng,color:COLORS[0],opacity:.2,description:'',references:'',blockId:'',parentId:'',areaKind:'other',numbering:'none',addressNumber:'',...DEFAULT_LOCATION};
  const value={...defaults,...feature};for(const key of Object.keys(DEFAULT_LOCATION))value[key]=feature?.[key]||DEFAULT_LOCATION[key];
@@ -26,6 +26,7 @@ export function prepareEditorData(raw,features,ignoreId){
  if(data.type==='street'&&data.areaKind!=='passage'&&/^\d+$/.test(data.name))data.name=`Calle ${data.name}`;
  data.lat=Number(data.lat);data.lng=Number(data.lng);data.opacity=Number(data.opacity);for(const k of Object.keys(DEFAULT_LOCATION))data[k]=String(data[k]||DEFAULT_LOCATION[k]).trim();
  if(isAvenue(data)&&matchingAvenues(data.name,features,data,ignoreId).length)throw new Error('Esta avenida ya existe. Selecciónala para añadir un tramo a la misma avenida.');
+ if(isStreet(data)&&matchingStreets(data.name,features,data,ignoreId).length)throw new Error('Esta calle ya existe. Selecciónala para añadir un tramo a la misma calle.');
  if(data.type==='zone'){
    if(!areaNameKey(data.name))throw new Error('Escribe el nombre de la urbanización o A.A.H.H.; por ejemplo, Alejandro Taboada.');
    if(matchingZones(data.name,data.areaKind,features,data,ignoreId).length)throw new Error('Esta urbanización o A.A.H.H. ya está registrada. Selecciónala para añadir una manzana.');
@@ -60,4 +61,9 @@ export function inlineZone(raw,features){
 export function matchingAvenues(name,features,location=DEFAULT_LOCATION,ignoreId){
  const key=normalize(name).replace(/^(avenida|av)\s+/,'');if(!key)return [];
  return features.filter(f=>!f.deleted&&f.id!==ignoreId&&f.type==='street'&&isAvenue(f)&&normalize(f.name).replace(/^(avenida|av)\s+/,'')===key&&Object.keys(DEFAULT_LOCATION).every(k=>normalize(f[k]||DEFAULT_LOCATION[k])===normalize(location[k]||DEFAULT_LOCATION[k])));
+}
+
+export function matchingStreets(name,features,location=DEFAULT_LOCATION,ignoreId){
+ const key=normalize(name).replace(/^calle\s+/,'');if(!key)return [];
+ return features.filter(f=>!f.deleted&&f.id!==ignoreId&&isStreet(f)&&normalize(f.name).replace(/^calle\s+/,'')===key&&Object.keys(DEFAULT_LOCATION).every(k=>normalize(f[k]||DEFAULT_LOCATION[k])===normalize(location[k]||DEFAULT_LOCATION[k])));
 }

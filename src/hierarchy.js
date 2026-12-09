@@ -34,5 +34,8 @@ export function validateHierarchy(f, features) {
   return f;
 }
 
-export const isSectionGroup=f=>!!f&&(f.type==='park'||isAvenue(f));
+export const isStreet=f=>!!f&&f.type==='street'&&!isAvenue(f)&&f.areaKind!=='passage'&&!/^\s*pasaje\b/i.test(f.name||'');
+export const sectionGroupLabel=f=>isAvenue(f)?'Avenida':isStreet(f)?'Calle':'Parque';
+export const sectionGroupTitle=f=>{const label=sectionGroupLabel(f);return new RegExp('^'+label+'\\s','i').test(f.name||'')||isAvenue(f)?f.name:label+' '+f.name;};
+export const isSectionGroup=f=>!!f&&(f.type==='park'||isAvenue(f)||isStreet(f));
 export const sectionParent=(f,features)=>f.type==='sector'?features.find(p=>p.id===f.parentId&&!p.deleted&&isSectionGroup(p)):null;
