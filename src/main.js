@@ -186,7 +186,7 @@ function showDetail(f,focus=true) {
   }
   if(f.type==='pending'){
     const note=document.createElement('p');note.className='small muted';note.textContent='Anotación rápida pendiente. Completa su urbanización, manzana y área cuando tengas tiempo.';$('#detail').append(note);
-    const complete=document.createElement('button');complete.id='complete-pending';complete.className='primary full-width';complete.textContent='Completar registro y marcar área';complete.onclick=()=>{pendingGeometry=null;editorReturn=null;setMode('edit');openEditor({...f,type:'block',name:'',description:[f.description,`Anotación original: ${f.name}`].filter(Boolean).join('\n')});};$('#detail').append(complete);
+    const complete=document.createElement('button');complete.id='complete-pending';complete.className='primary full-width';complete.textContent='Completar registro y marcar área';complete.onclick=()=>{pendingGeometry=null;editorReturn=null;setMode('edit');openEditor({...f,type:'block',name:'',color:COLORS[0],description:[f.description,`Anotación original: ${f.name}`].filter(Boolean).join('\n')});};$('#detail').append(complete);
     const editNote=document.createElement('button');editNote.id='edit-pending';editNote.className='secondary full-width';editNote.textContent='Editar anotación rápida';editNote.onclick=()=>openPending(f);$('#detail').append(editNote);
   }
   const packageButton=document.createElement('button');packageButton.className='secondary full-width';packageButton.id='add-to-delivery';packageButton.textContent='Agregar un paquete para este lugar';packageButton.onclick=()=>deliveries.open(f);$('#detail').append(packageButton);
