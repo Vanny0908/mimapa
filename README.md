@@ -309,3 +309,13 @@ Al seleccionar un parque existente desde el formulario inicialmente abierto como
 Parques: verde; urbanizaciones: azul; A.A.H.H.: morado; avenidas: coral. Las manzanas, secciones y otros lugares asociados heredan el color de su grupo. Los puntos temporales siguen naranjas mientras están pendientes. La vista aplica esta paleta también a registros anteriores sin reescribirlos en bloque; al editar y guardar se conserva el color de categoría. Las entregas mantienen su resaltado azul de ruta. La guía está en Capas.
 
 En el registro conjunto, elige **Avenida** y escribe su nombre. Se guarda como una vía con el nombre Avenida, compatible con las reglas actuales de Firebase. No requiere volver a importar tus datos ni actualizar las reglas.
+
+## Grupos completos y ubicación
+
+Las avenidas admiten varios tramos bajo un mismo grupo, con numeración Pares, Impares o Sin especificar y sin exigir código de manzana. Si registras una avenida existente, el formulario permite reutilizarla y conserva el área marcada.
+
+Al buscar un parque o una avenida, se abre el grupo completo, se resaltan todas sus áreas con relleno y bordes del mismo color y se utiliza un marcador común. Las urbanizaciones resaltan todas sus manzanas y muestran sus letras. Las secciones siguen siendo editables individualmente desde Ver lugares dentro. Una sección con geometría en el registro principal también se cuenta en esa lista.
+
+En la vista general se ocultan los puntos y contadores de grupos. Se pueden activar opcionalmente en Capas. Los puntos temporales, la ubicación y las paradas de reparto mantienen su función.
+
+**Mi ubicación** solicita el permiso del navegador y centra el punto azul **Tú** con su círculo de precisión. Si el permiso ya está concedido, se intenta ubicar al abrir el mapa. **Seguir** actualiza la posición mientras la página está visible; al ocultarla se detiene. La pérdida temporal de señal no cancela el seguimiento y se muestran indicaciones cuando faltan permisos. Este marcador de ubicación no se guarda en tus registros ni se sube a Firebase.

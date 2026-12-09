@@ -10,7 +10,7 @@ import { acquireWriter } from './storage.js';
 import { MapView } from './map.js';
 import { Geolocation } from './geolocation.js';
 import { download, parseImport } from './transfer.js';
-import { NUMBERING, AREA_KINDS, CONTAINER_TYPES, hierarchyLabel, validateHierarchy } from './hierarchy.js';
+import { NUMBERING, AREA_KINDS, CONTAINER_TYPES, hierarchyLabel, validateHierarchy, isSectionGroup, sectionParent } from './hierarchy.js';
 import { validateRun } from './deliveries.js';
 import { DeliveryPanel } from './delivery-ui.js';
 import { editorValues, prepareEditorData, inlineZone } from './editor-schema.js';
@@ -22,9 +22,9 @@ const icons = { Search, MapPin, Layers, Settings, Plus, LocateFixed, Navigation,
 const icon = name => `<i data-lucide="${name}" aria-hidden="true"></i>`;
 const refreshIcons = () => createIcons({ icons: { ...icons, Grid2x2: Grid2X2 }, attrs: { 'stroke-width': 1.7 } });
 const $ = s => document.querySelector(s);
-const parkOf=f=>f.type==='sector'?repo.features.find(p=>p.id===f.parentId&&p.type==='park'&&!p.deleted):null;
+const parkOf=f=>sectionParent(f,repo.features);
 const colorFor=f=>categoryColor(f,repo.features)||f.color;
-const placeTypeLabel=f=>isAvenue(f)?'Avenida':parkOf(f)?'Parque':f.type==='street'&&f.areaKind==='passage'?'Pasaje':TYPES[f.type].label;
+const placeTypeLabel=f=>isAvenue(f)?'Avenida':parkOf(f)?(isAvenue(parkOf(f))?'Avenida':'Parque'):f.type==='street'&&f.areaKind==='passage'?'Pasaje':TYPES[f.type].label;
 function labelledTitle(f){
   const park=parkOf(f);if(park)return labelledTitle(park);
   const label=f.type==='park'?'Parque':f.type==='street'?(isAvenue(f)?'Avenida':f.areaKind==='passage'?'Pasaje':'Calle'):f.type==='zone'?({urbanization:'Urbanización',settlement:'A.A.H.H.',park:'Parque',street:'Calle',passage:'Pasaje',other:'Zona'}[f.areaKind]||'Zona'):'';
@@ -57,7 +57,7 @@ $('#app').innerHTML=`
     <div id="map" aria-label="Mapa interactivo"></div>
     <header class="map-header"><div class="search-wrap"><div class="search-input">${icon('search')}<input id="search" type="search" autocomplete="off" aria-label="Buscar en mis registros" placeholder="Busca una manzana, lote o referencia"><kbd>/</kbd></div><div id="suggestions" class="suggestions" hidden></div></div><button class="icon-button settings-top" id="settings" aria-label="Configuración">${icon('settings')}</button></header>
     <div class="map-topline"><div class="place-badge">${icon('map-pin')}<span>Mi mapa personal</span></div><button id="sync-status" class="sync-badge" aria-live="polite"></button></div>
-    <div class="map-tools"><button class="icon-button" id="layers" aria-label="Capas">${icon('layers')}</button><span></span><button class="icon-button" id="gps" aria-label="Centrar en mi ubicación">${icon('locate-fixed')}</button><button class="icon-button" id="follow" aria-label="Seguir ubicación" aria-pressed="false">${icon('navigation')}</button></div>
+    <div class="map-tools"><button class="icon-button" id="layers" aria-label="Capas">${icon('layers')}</button><span></span><button class="icon-button gps-control" id="gps" aria-label="Mi ubicación" title="Mostrar mi ubicación">${icon('locate-fixed')}<span id="gps-label">Mi ubicación</span></button><button class="icon-button gps-control" id="follow" aria-label="Seguir ubicación" aria-pressed="false" title="Seguir mi ubicación mientras me muevo">${icon('navigation')}<span>Seguir</span></button></div>
     <div class="mode-bar" role="group" aria-label="Modo de uso"><button data-mode="explore" class="active">${icon('map')}<span>Explorar</span></button><button data-mode="register">${icon('plus')}<span>Registrar</span></button><button data-mode="edit">${icon('pencil')}<span>Editar</span></button><button id="quick-pending" aria-label="Punto temporal">${icon('flag')}<span>Punto temporal</span></button></div>
     <div id="mode-hint" class="mode-hint" hidden></div>
     <div id="rectangle-help" class="rectangle-help" hidden><span id="rectangle-message" role="status"></span><button type="button" id="cancel-area-draw">Cancelar selección</button></div>
@@ -88,8 +88,9 @@ map.onSelectionState=message=>{$('#rectangle-help').hidden=!message;$('#rectangl
 function cancelAreaSelection(){const draft=drawDraft,note=pendingPlacementDraft;drawDraft=null;pendingPlacementDraft=null;map.cancelDrawing();if(draft)openEditor(draft,{lat:draft.lat,lng:draft.lng});else if(note&&note.scope===repo.scope)openPending(note.feature,note.point,note.text);}
 $('#cancel-area-draw').onclick=cancelAreaSelection;
 
-const gps = new Geolocation((p,follow)=>map.setLocation(p,follow),toast,active=>{$('#follow').classList.toggle('active',active);$('#follow').setAttribute('aria-pressed',String(active));});
-$('#gps').onclick=()=>gps.locate();$('#follow').onclick=()=>gps.toggle();
+const gps = new Geolocation((p,follow)=>map.setLocation(p,follow),toast,active=>{$('#follow').classList.toggle('active',active);$('#follow').setAttribute('aria-pressed',String(active));},status=>{$('#gps').disabled=status.loading;$('#gps').setAttribute('aria-busy',String(status.loading));$('#gps-label').textContent=status.loading?'Buscando…':'Mi ubicación';if(Number.isFinite(status.accuracy))$('#gps').title=`Mi ubicación · precisión aproximada de ${Math.round(status.accuracy)} m`;});
+$('#gps').onclick=()=>{closeDetail();gps.locate();};$('#follow').onclick=()=>{if(gps.watchId===null)closeDetail();gps.toggle();};
+if(navigator.permissions)navigator.permissions.query({name:'geolocation'}).then(permission=>{if(permission.state==='granted')gps.locate();}).catch(()=>{});
 const grouping = new GroupingPanel({repo,modal,closeModal,onSelect:showDetail,toast});
 const deliveries = new DeliveryPanel({repository:deliveryRepo,places:repo,map,modal,closeModal,toast,fail,refreshIcons});
 $('#nav-deliveries').onclick=()=>deliveries.open();$('#delivery-button').onclick=()=>deliveries.open();
@@ -97,7 +98,7 @@ function setMode(next) {
   if(map.drawing)drawDraft=null;
   mode=next;map.setMode(mode);document.querySelectorAll('[data-mode]').forEach(el=>el.classList.toggle('active',el.dataset.mode===mode));
   $('#mode-hint').hidden=mode==='explore';$('#mode-hint').textContent=mode==='edit'?'Modo edición · selecciona un lugar para modificarlo':'Modo registro · mantén pulsado el mapa o agrega un lugar';
-  if(selected)showDetail(repo.features.find(f=>f.id===selected));
+  if(selected)showDetail(repo.features.find(f=>f.id===selected),true,map.individualSelection);
 }
 document.querySelectorAll('[data-mode]').forEach(el=>el.onclick=()=>setMode(el.dataset.mode));
 $('#add').onclick=()=>{setMode('register');pendingGeometry=null;openEditor(null,map.center());};
@@ -121,7 +122,7 @@ function openPending(feature=null,point=null,text=null){
       const name=$('#pending-text').value.trim();if(!name)throw new Error('Escribe la dirección o anotación.');
       const data={type:'pending',name,lat:location.lat,lng:location.lng,color:'#e49b38',geometry:null};
       const saved=await repo.save(feature?{...feature,...data}:newFeature(data));
-      enabled.add('pending');closeModal();showDetail(saved);toast('Punto temporal guardado. Puedes completarlo después.');
+      enabled.add('pending');closeModal();showDetail(saved,true,true);toast('Punto temporal guardado. Puedes completarlo después.');
     }catch(error){if($('#pending-error'))$('#pending-error').textContent=error.message;else fail(error);}finally{button.disabled=false;}
   };
 }
@@ -152,39 +153,41 @@ watchAuth(async user=>{
   $('#local-notice').innerHTML=`${icon(user?'cloud-check':'map-pin')}<div><strong>${user?'Un mapa, todos tus dispositivos':'Tu espacio local'}</strong><p>${user?'Los cambios se sincronizan con tu cuenta.':'Inicia sesión para sincronizar. Exporta una copia para proteger tus datos.'}</p></div>`;
   try{await Promise.all([repo.start(user),deliveryRepo.start(user)]);}catch(e){fail(e);}refreshIcons();
 });
-function closeDetail(){map.expandedGroups.clear();selected=null;map.selected=null;map.selectedFamilyIds=new Set();$('#detail').hidden=true;map.render();}
-function showDetail(f,focus=true) {
+function closeDetail(){map.individualSelection=false;map.expandedGroups.clear();selected=null;map.selected=null;map.selectedFamilyIds=new Set();$('#detail').hidden=true;map.render();}
+function showDetail(f,focus=true,individual=false) {
+  if(focus&&f){const group=parkOf(f);if(group&&!individual)f=group;map.individualSelection=individual;}
   if(!f||f.deleted)return;f={...f,color:colorFor(f)};$('#detail').classList.toggle('group-detail',['zone','park','street','sector'].includes(f.type));selected=f.id;map.selected=f.id;if(focus)map.focus(f);
+  const wholeGroup=!map.individualSelection&&isSectionGroup(f)&&repo.features.some(p=>!p.deleted&&(p.parentId===f.id||p.blockId===f.id));
   const parent=repo.features.find(p=>p.id===f.blockId);
-  $('#detail').innerHTML=`<div class="detail-top"><span class="type-badge" style="--marker:${colorFor(f)}">${icon(TYPES[f.type].icon)}${esc(placeTypeLabel(f))}</span><button class="icon-button" id="close-detail" aria-label="Cerrar detalle">${icon('x')}</button></div><h2>${esc(labelledTitle(f))}</h2><p class="detail-subtitle">${esc(subtitle(f)||'Tu lugar en el mapa')}</p>${parent?`<p class="muted">Asociado a ${esc(title(parent))}</p>`:''}${f.description?`<p class="detail-description">${esc(f.description)}</p>`:''}${f.references?`<p class="reference-text">${icon('flag')}${esc(f.references)}</p>`:''}<div class="coordinate-line">${icon('map-pin')}<span>${coordinates(f)}</span><button id="copy-coords" class="icon-button" aria-label="Copiar coordenadas">${icon('copy')}</button></div><div class="detail-actions"><button class="primary" id="directions">${icon('navigation')}Cómo llegar ${icon('arrow-up-right')}</button>${mode==='edit'?`<button class="secondary" id="edit-feature" aria-label="Editar lugar">${icon('pencil')}</button><button class="secondary danger" id="delete-feature" aria-label="Eliminar lugar">${icon('trash-2')}</button>`:''}</div>${mode==='edit'&&f.geometry?'<p class="small muted">Arrastra los vértices para ajustar el perímetro. Pulsa un vértice con el botón derecho para quitarlo; en pantalla táctil usa el menú del vértice de Geoman.</p>':''}`;
+  $('#detail').innerHTML=`<div class="detail-top"><span class="type-badge" style="--marker:${colorFor(f)}">${icon(TYPES[f.type].icon)}${esc(placeTypeLabel(f))}</span><button class="icon-button" id="close-detail" aria-label="Cerrar detalle">${icon('x')}</button></div><h2>${esc(labelledTitle(f))}</h2><p class="detail-subtitle">${esc(subtitle(f)||'Tu lugar en el mapa')}</p>${parent?`<p class="muted">Asociado a ${esc(title(parent))}</p>`:''}${f.description?`<p class="detail-description">${esc(f.description)}</p>`:''}${f.references?`<p class="reference-text">${icon('flag')}${esc(f.references)}</p>`:''}<div class="coordinate-line">${icon('map-pin')}<span>${coordinates(f)}</span><button id="copy-coords" class="icon-button" aria-label="Copiar coordenadas">${icon('copy')}</button></div><div class="detail-actions"><button class="primary" id="directions">${icon('navigation')}Cómo llegar ${icon('arrow-up-right')}</button>${mode==='edit'?`<button class="secondary" id="edit-feature" aria-label="Editar lugar">${icon('pencil')}</button><button class="secondary danger" id="delete-feature" aria-label="Eliminar lugar">${icon('trash-2')}</button>`:''}</div>${mode==='edit'&&f.geometry&&!wholeGroup?'<p class="small muted">Arrastra los vértices para ajustar el perímetro. Pulsa un vértice con el botón derecho para quitarlo; en pantalla táctil usa el menú del vértice de Geoman.</p>':''}`;
   $('#detail').hidden=false;$('#close-detail').onclick=closeDetail;
   $('#copy-coords').onclick=()=>navigator.clipboard?.writeText(coordinates(f)).then(()=>toast('Coordenadas copiadas.')).catch(fail);
   $('#directions').onclick=()=>modal('Cómo llegar',`<p class="muted">Abre la navegación hacia ${esc(title(f))}.</p><div class="stack"><a class="primary" target="_blank" rel="noopener noreferrer" href="https://www.google.com/maps/dir/?api=1&destination=${f.lat},${f.lng}">${icon('navigation')}Google Maps ${icon('arrow-up-right')}</a><a class="secondary" target="_blank" rel="noopener noreferrer" href="https://maps.apple.com/?daddr=${f.lat},${f.lng}&dirflg=d">${icon('navigation')}Apple Maps ${icon('arrow-up-right')}</a></div>`);
   if(mode==='edit'){
-    $('#edit-feature').onclick=()=>{pendingGeometry=null;openEditor(f);};$('#delete-feature').onclick=()=>confirmDelete(f);
-    if(f.geometry){
+    $('#edit-feature').onclick=()=>{pendingGeometry=null;map.individualSelection=true;map.render();openEditor(f);};$('#delete-feature').onclick=()=>confirmDelete(f);
+    if(f.geometry&&!wholeGroup){
       const toggle=document.createElement('button');toggle.className='text-button';toggle.textContent=map.vertexRemoval?'Terminar de quitar vértices':'Quitar vértices con un toque';
       toggle.onclick=()=>{map.vertexRemoval=!map.vertexRemoval;map.render();showDetail(f,false);};$('#detail').append(toggle);
     }
   }
   if(CONTAINER_TYPES.has(f.type)){
-    const children=repo.features.filter(p=>!p.deleted&&(p.parentId===f.id||p.blockId===f.id));
+    const descendants=repo.features.filter(p=>!p.deleted&&(p.parentId===f.id||p.blockId===f.id)),children=isSectionGroup(f)&&f.geometry?.length?[f,...descendants]:descendants;
     const inside=document.createElement('button');inside.className='secondary full-width';inside.id='view-children';inside.textContent=`Ver lugares dentro (${children.length})`;
     inside.onclick=()=>{
-      modal(`Dentro de ${title(f)}`,`<p class="small muted">${esc(hierarchyLabel(f,repo.features))}</p><div class="record-list">${children.map(p=>`<button class="result-row" data-child="${esc(p.id)}"><span><strong>${esc(labelledTitle(p))}</strong><small>${esc(parkOf(p)?`Numeración: ${{none:'Sin especificar',even:'Pares',odd:'Impares',mixed:'Pares e impares'}[p.numbering||'none']}`:TYPES[p.type].label)}</small></span></button>`).join('')||'<p class="muted">Todavía no hay lugares asociados.</p>'}</div><button class="primary full-width" id="add-child">Agregar un lugar dentro</button>`,'MI CLASIFICACIÓN');
-      for(const button of document.querySelectorAll('[data-child]'))button.onclick=()=>{closeModal();showDetail(repo.features.find(p=>p.id===button.dataset.child));};
-      $('#add-child').onclick=()=>{pendingGeometry=null;setMode('register');openEditor({...editorValues(null,{lat:f.lat,lng:f.lng}),type:f.type==='park'?'sector':f.type==='block'?'lot':'block',name:f.type==='park'?'Por identificar':'',parentId:f.id},{lat:f.lat,lng:f.lng});toast('Indica el lugar y revisa sus coordenadas antes de guardar.');};
+      modal(`Dentro de ${title(f)}`,`<p class="small muted">${esc(hierarchyLabel(f,repo.features))}</p><div class="record-list">${children.map(p=>`<button class="result-row" data-child="${esc(p.id)}"><span><strong>${esc(labelledTitle(p))}</strong><small>${esc((parkOf(p)||isSectionGroup(p))?`Numeración: ${{none:'Sin especificar',even:'Pares',odd:'Impares',mixed:'Pares e impares'}[p.numbering||'none']}`:TYPES[p.type].label)}</small></span></button>`).join('')||'<p class="muted">Todavía no hay lugares asociados.</p>'}</div><button class="primary full-width" id="add-child">Agregar un lugar dentro</button>`,'MI CLASIFICACIÓN');
+      for(const button of document.querySelectorAll('[data-child]'))button.onclick=()=>{closeModal();showDetail(repo.features.find(p=>p.id===button.dataset.child),true,true);};
+      $('#add-child').onclick=()=>{pendingGeometry=null;setMode('register');openEditor({...editorValues(null,{lat:f.lat,lng:f.lng}),type:isSectionGroup(f)?'sector':f.type==='block'?'lot':'block',name:isSectionGroup(f)?'Por identificar':'',parentId:f.id},{lat:f.lat,lng:f.lng});toast('Indica el lugar y revisa sus coordenadas antes de guardar.');};
     };
     $('#detail').append(inside);
   }
   if(f.type==='zone'){const addBlock=document.createElement('button');addBlock.id='add-block-to-zone';addBlock.className='primary full-width';addBlock.textContent='Nueva manzana en esta urbanización / A.A.H.H.';addBlock.onclick=()=>{editorReturn=null;pendingGeometry=null;setMode('register');const point={lat:f.lat,lng:f.lng};openEditor({...editorValues(null,point),type:'block',parentId:f.id,urbanization:f.name,district:f.district,province:f.province,department:f.department},point);};$('#detail').append(addBlock);}
   if(['zone','park','sector'].includes(f.type)){const groupButton=document.createElement('button');groupButton.className='secondary full-width';groupButton.id='manage-group';groupButton.textContent='Agrupar manzanas y lugares';groupButton.onclick=()=>grouping.open(f);$('#detail').append(groupButton);}
-  if(['zone','park','street'].includes(f.type)){
+  if(['zone','park','street'].includes(f.type)&&!isSectionGroup(f)){
     const expand=document.createElement('button');expand.id='toggle-group-map';expand.className='secondary full-width';expand.textContent=map.expandedGroups.has(f.id)?'Agrupar de nuevo en el mapa':'Mostrar manzanas / áreas en el mapa';expand.onclick=()=>{map.toggleGroup(f.id);showDetail(f,false);};$('#detail').append(expand);
   }
-  if(['park','sector'].includes(f.type)){const policy=document.createElement('p');policy.className='small muted';policy.textContent=`Numeración: ${(f.type==='park'||parkOf(f))?({none:'Sin especificar',even:'Pares',odd:'Impares',mixed:'Pares e impares'}[f.numbering||'none']):NUMBERING[f.numbering||'none']}`;$('#detail').append(policy);}
-  if(f.type==='park'){
-    const side=document.createElement('button');side.id='add-park-side';side.className='primary full-width';side.textContent='Marcar área de numeración del parque';side.onclick=()=>{editorReturn=null;pendingGeometry=null;setMode('register');const point={lat:f.lat,lng:f.lng},count=repo.features.filter(p=>!p.deleted&&p.parentId===f.id&&p.type==='sector').length+(f.geometry?1:0);openEditor({...editorValues(null,point),type:'sector',name:'Por identificar',numbering:'none',parentId:f.id},point);};$('#detail').append(side);
+  if(['park','sector'].includes(f.type)||isAvenue(f)){const policy=document.createElement('p');policy.className='small muted';policy.textContent=`Numeración: ${(isSectionGroup(f)||parkOf(f))?({none:'Sin especificar',even:'Pares',odd:'Impares',mixed:'Pares e impares'}[f.numbering||'none']):NUMBERING[f.numbering||'none']}`;$('#detail').append(policy);}
+  if(isSectionGroup(f)){
+    const side=document.createElement('button');side.id=isAvenue(f)?'add-avenue-section':'add-park-side';side.className='primary full-width';side.textContent=isAvenue(f)?'Marcar otro tramo de esta avenida':'Marcar área de numeración del parque';side.onclick=()=>{editorReturn=null;pendingGeometry=null;setMode('register');const point={lat:f.lat,lng:f.lng},count=repo.features.filter(p=>!p.deleted&&p.parentId===f.id&&p.type==='sector').length+(f.geometry?1:0);openEditor({...editorValues(null,point),type:'sector',name:'Por identificar',numbering:'none',parentId:f.id},point);};$('#detail').append(side);
   }
   if(f.type==='pending'){
     const note=document.createElement('p');note.className='small muted';note.textContent='Anotación rápida pendiente. Completa su urbanización, manzana y área cuando tengas tiempo.';$('#detail').append(note);
@@ -223,7 +226,7 @@ function openEditor(f=null,point=null) {
     features:()=>repo.features,feature:f,readOnly:!repo.writable,parentCreation,
     onUseExisting:group=>{
       if(parentCreation&&editorReturn){restoreEditorContext(editorReturn,group);return;}
-      const park=group.type==='park',shape=park?editorGeometry||null:null,count=repo.features.filter(p=>!p.deleted&&p.parentId===group.id&&p.type==='sector').length+(group.geometry?1:0);editorReturn=null;pendingGeometry=null;openEditor({...editorValues(null,{lat:Number(form.elements.lat.value),lng:Number(form.elements.lng.value)}),type:park?'sector':'block',name:park?NUMBERING[form.elements.numbering.value]:'',numbering:park?form.elements.numbering.value:'none',geometry:shape,parentId:group.id,urbanization:group.name,color:group.color});
+      const park=isSectionGroup(group),shape=park?editorGeometry||null:null,count=repo.features.filter(p=>!p.deleted&&p.parentId===group.id&&p.type==='sector').length+(group.geometry?1:0);editorReturn=null;pendingGeometry=null;openEditor({...editorValues(null,{lat:Number(form.elements.lat.value),lng:Number(form.elements.lng.value)}),type:park?'sector':'block',name:park?NUMBERING[form.elements.numbering.value]:'',numbering:park?form.elements.numbering.value:'none',geometry:shape,parentId:group.id,urbanization:group.name,color:group.color});
     },
     onCreateParent:()=>{const context=capture();editorReturn=context;pendingGeometry=null;openEditor({...editorValues(null,context.point),type:'zone',areaKind:'urbanization'},context.point);}
   });
@@ -242,7 +245,7 @@ function openEditor(f=null,point=null) {
     try{
       const raw=Object.fromEntries(new FormData(form)),group=inlineZone(raw,repo.features);if(group)raw.parentId=group.zone.id;const candidates=group?.isNew?[...repo.features,group.zone]:repo.features;
       const data=prepareEditorData(raw,candidates,f?.id);data.geometry=editorGeometry||null;
-      if(data.type==='sector'&&candidates.some(p=>p.id===data.parentId&&p.type==='park')&&!data.name)data.name=NUMBERING[data.numbering||'none'];
+      if(data.type==='sector'&&candidates.some(p=>p.id===data.parentId&&isSectionGroup(p))&&!data.name)data.name=NUMBERING[data.numbering||'none'];
       if(parentCreation&&!['zone','park','sector'].includes(data.type))throw new Error('Crea una urbanización, A.A.H.H., parque o sector para asociar el lugar.');
       const record=f?.id?{...f,...data}:newFeature(data);delete record.inlineZoneName;delete record.inlineZoneKind;
       validateHierarchy(record,candidates);
@@ -250,7 +253,7 @@ function openEditor(f=null,point=null) {
       if(group?.isNew)await repo.save(group.zone);
       const saved=await repo.save(record);
       if(parentCreation&&editorReturn){const back=editorReturn;restoreEditorContext(back,saved);toast('Grupo guardado y seleccionado. Continúa con el lugar.');return;}
-      pendingGeometry=null;closeModal();showDetail(saved);toast('Lugar guardado.');
+      pendingGeometry=null;closeModal();showDetail(saved,true,true);toast('Lugar guardado.');
       if(another&&saved.type==='block'){
         closeDetail();setMode('register');map.armPlacement(point=>{openEditor(null,point);const next=$('#feature-form');next.elements.parentId.value=saved.parentId||saved.blockId||'';next.elements.blockCode.value=nextBlockCode(saved.blockCode);next.elements.urbanization.value=saved.urbanization;next.elements.sector.value=saved.sector;next.elements.color.value=saved.color;next.elements.parentId.dispatchEvent(new Event('change',{bubbles:true}));});$('#mode-hint').hidden=false;$('#mode-hint').textContent='Toca la ubicación de la siguiente manzana. Se conserva el grupo; puedes mover el mapa.';
       }
@@ -269,7 +272,8 @@ function performSearch(){
   target.innerHTML=groups.length?groups.map(group=>{
     if(!group.root)return group.matches.map(result).join('');
     const ids=familyIds(group.root.id,repo.features),blocks=repo.features.filter(f=>!f.deleted&&f.type==='block'&&ids.has(f.id)).length;
-    return `<section class="search-group"><button class="group-result" data-result="${esc(group.root.id)}"><span><strong>${esc(areaLabel(group.root))}</strong><small>${blocks} manzanas · ver grupo completo</small></span>${icon('layers')}</button>${group.matches.slice(0,3).map(result).join('')}${group.matches.length>3?`<button class="text-button" data-result="${esc(group.root.id)}">Ver ${group.matches.length} coincidencias en este grupo</button>`:''}</section>`;
+    const visibleMatches=isSectionGroup(group.root)?group.matches.filter(f=>f.type!=='sector'):group.matches;const parts=repo.features.filter(f=>!f.deleted&&f.type==='sector'&&ids.has(f.id)).length+(isSectionGroup(group.root)&&group.root.geometry?.length?1:0),groupSummary=blocks||!parts?`${blocks} manzanas`:`${parts} ${isAvenue(group.root)?'tramos':'secciones'}`;
+    return `<section class="search-group"><button class="group-result" data-result="${esc(group.root.id)}"><span><strong>${esc(areaLabel(group.root))}</strong><small>${groupSummary} · ver grupo completo</small></span>${icon('layers')}</button>${visibleMatches.slice(0,3).map(result).join('')}${visibleMatches.length>3?`<button class="text-button" data-result="${esc(group.root.id)}">Ver ${group.matches.length} coincidencias en este grupo</button>`:''}</section>`;
   }).join(''):'<div class="empty-search">No hay coincidencias en tus registros.</div>';
   target.querySelectorAll('[data-result]').forEach(button=>button.onclick=()=>{$('#search').blur();target.hidden=true;showDetail(repo.features.find(f=>f.id===button.dataset.result));});refreshIcons();
 }
@@ -280,7 +284,7 @@ document.addEventListener('keydown',e=>{if(e.key==='/'&&!['INPUT','TEXTAREA','SE
 function layerButtons(){return Object.entries(TYPES).map(([k,v])=>`<label class="layer-row">${icon(v.icon)}<span>${v.label==='Manzana'?'Manzanas':v.label}</span><input type="checkbox" data-layer="${k}" ${enabled.has(k)?'checked':''}><span class="switch" aria-hidden="true"></span></label>`).join('');}
 function bindLayers(container){container.querySelectorAll('[data-layer]').forEach(el=>el.onchange=()=>{if(el.checked)enabled.add(el.dataset.layer);else enabled.delete(el.dataset.layer);updateUI();renderQuickLayers();});}
 function renderQuickLayers(){$('#quick-layers').innerHTML=['block','lot','reference'].map(k=>`<div class="quick-layer"><span>${icon(TYPES[k].icon)}${k==='block'?'Manzanas':k==='lot'?'Lotes':'Referencias'}</span><span class="layer-state ${enabled.has(k)?'on':''}">${enabled.has(k)?icon('check'):'—'}</span></div>`).join('');refreshIcons();}
-function openLayers(){modal('Tu mapa, por capas',`<p class="muted">Elige qué lugares quieres ver. Tus registros siempre permanecen guardados.</p><div class="layer-list">${layerButtons()}</div><p class="small muted">Colores: parques verdes · urbanizaciones azules · A.A.H.H. morados · avenidas coral. Las manzanas y secciones usan el color de su grupo.</p><label class="check-label"><input id="show-area-fill" type="checkbox" ${map.showAreaFill?'checked':''}>Rellenar las áreas con color</label>`,'PERSONALIZA LA VISTA');bindLayers($('#modal-content'));$('#show-area-fill').onchange=e=>{map.showAreaFill=e.target.checked;localStorage.setItem('map-area-fill',String(map.showAreaFill));map.render();};}
+function openLayers(){modal('Tu mapa, por capas',`<p class="muted">Elige qué lugares quieres ver. Tus registros siempre permanecen guardados.</p><div class="layer-list">${layerButtons()}</div><p class="small muted">Colores: parques verdes · urbanizaciones azules · A.A.H.H. morados · avenidas coral. Las manzanas y secciones usan el color de su grupo.</p><label class="check-label"><input id="show-group-markers" type="checkbox" ${map.showGroupMarkers?'checked':''}>Mostrar puntos de los grupos en la vista general</label><label class="check-label"><input id="show-area-fill" type="checkbox" ${map.showAreaFill?'checked':''}>Rellenar las áreas con color</label>`,'PERSONALIZA LA VISTA');bindLayers($('#modal-content'));$('#show-group-markers').onchange=e=>{map.showGroupMarkers=e.target.checked;localStorage.setItem('map-group-markers',String(map.showGroupMarkers));map.render();};$('#show-area-fill').onchange=e=>{map.showAreaFill=e.target.checked;localStorage.setItem('map-area-fill',String(map.showAreaFill));map.render();};}
 $('#layers').onclick=openLayers;$('#all-layers').onclick=openLayers;renderQuickLayers();
 function openRecords(trash=false,initialType=''){ 
   modal(trash?'Papelera':'Mis registros',`<div class="record-filters"><input id="record-query" type="search" aria-label="Buscar registros" placeholder="Buscar en tus lugares…"><select id="filter-type" aria-label="Filtrar por tipo"><option value="">Todos los tipos</option>${Object.entries(TYPES).map(([k,v])=>`<option value="${k}">${v.label}</option>`).join('')}</select><input id="filter-urbanization" placeholder="Urbanización" aria-label="Filtrar por urbanización"><select id="record-sort" aria-label="Orden de registros"><option value="name">Nombre A–Z</option><option value="date">Más recientes</option></select></div><p id="record-total" class="small muted"></p><div id="record-list" class="record-list"></div><button class="secondary" id="more-records" hidden>Ver más registros</button>`,trash?'RECUPERAR LUGARES':'TU DIRECTORIO');

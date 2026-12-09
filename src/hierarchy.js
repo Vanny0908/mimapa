@@ -1,3 +1,4 @@
+import { isAvenue } from './colors.js';
 export const NUMBERING = { none: 'Por identificar', even: 'Números pares', odd: 'Números impares', mixed: 'Pares e impares' };
 export const AREA_KINDS = { urbanization: 'Urbanización', park: 'Parque', settlement: 'A.A.H.H. / asentamiento', street: 'Calle', passage: 'Pasaje', other: 'Otra zona' };
 export const CONTAINER_TYPES = new Set(['zone','sector','block','park','street']);
@@ -28,3 +29,6 @@ export function validateHierarchy(f, features) {
   }
   return f;
 }
+
+export const isSectionGroup=f=>!!f&&(f.type==='park'||isAvenue(f));
+export const sectionParent=(f,features)=>f.type==='sector'?features.find(p=>p.id===f.parentId&&!p.deleted&&isSectionGroup(p)):null;

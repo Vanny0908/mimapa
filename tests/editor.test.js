@@ -1,6 +1,6 @@
 import { describe, it, expect } from 'vitest';
 import { DEFAULT_LOCATION } from '../src/config.js';
-import { editorValues, matchingZones, prepareEditorData, inlineZone } from '../src/editor-schema.js';
+import { editorValues, matchingZones, prepareEditorData, inlineZone, matchingAvenues } from '../src/editor-schema.js';
 import { newFeature, duplicateKey } from '../src/utils.js';
 const zone=(overrides={})=>newFeature({type:'zone',name:'Alejandro Taboada',areaKind:'urbanization',lat:-4.57,lng:-81.27,...overrides});
 const raw=data=>({...editorValues(null,{lat:-4.57,lng:-81.27}),...data});
@@ -24,3 +24,5 @@ it('guardar una sección del parque no exige código de manzana ni nombre nuevo'
 it('registra una avenida con la clasificación existente y color propio sin cambiar las reglas',()=>{const result=inlineZone(raw({inlineZoneKind:'avenue',inlineZoneName:'A'}),[]);expect(result.zone).toMatchObject({type:'street',areaKind:'street',name:'Avenida A',color:'#d05e56'});expect(inlineZone(raw({inlineZoneKind:'avenue',inlineZoneName:'A'}),[result.zone]).isNew).toBe(false);});
 
 it('el acceso directo Avenida guarda una vía compatible y sin duplicar el prefijo',()=>{for(const name of ['Mariscal Castilla','Avenida Mariscal Castilla']){expect(prepareEditorData(raw({type:'avenue',name}),[])).toMatchObject({type:'street',name:'Avenida Mariscal Castilla',color:'#d05e56'});}});
+
+it('reutiliza la misma avenida con abreviaturas y permite secciones sin código',()=>{const avenue=newFeature({type:'street',name:'Avenida Bolognesi'});expect(matchingAvenues('Av. Bolognesi',[avenue])).toEqual([avenue]);expect(prepareEditorData(raw({type:'block',blockCode:'',name:'',parentId:avenue.id,numbering:'even'}),[avenue])).toMatchObject({type:'sector',parentId:avenue.id,numbering:'even',color:'#d05e56'});});

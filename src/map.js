@@ -2,7 +2,8 @@ import L from 'leaflet';
 import 'leaflet/dist/leaflet.css';
 import '@geoman-io/leaflet-geoman-free/dist/leaflet-geoman.css';
 import { DEFAULT_CENTER, VIEW_STORAGE_KEY, TYPES } from './config.js';
-import { categoryColor } from './colors.js';
+import { isSectionGroup } from './hierarchy.js';
+import { categoryColor, isAvenue } from './colors.js';
 import { familyIds, mapGroups } from './areas.js';
 import { escapeHTML, title } from './utils.js';
 import { createElement, LandPlot, House, DoorOpen, Route, Store, Trees, Flag, MapPin, Map as MapIcon, Layers } from 'lucide';
@@ -13,11 +14,11 @@ await import('@geoman-io/leaflet-geoman-free');
 export class MapView {
   constructor(onSelect, onAdd, onGeometry, onMove) {
     let view; try { view = JSON.parse(localStorage.getItem(VIEW_STORAGE_KEY)); } catch { /* posición predeterminada */ }
-    this.expandedGroups=new Set();this.showAreaFill=localStorage.getItem('map-area-fill')==='true';
+    this.expandedGroups=new Set();this.showGroupMarkers=localStorage.getItem('map-group-markers')==='true';this.showAreaFill=localStorage.getItem('map-area-fill')==='true';
     this.map = L.map('map', { zoomControl: false, preferCanvas: true }).setView(view?.center || DEFAULT_CENTER, view?.zoom || 15);
     L.tileLayer('https://tile.openstreetmap.org/{z}/{x}/{y}.png', { maxZoom: 19, attribution: '&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a>' }).addTo(this.map);
     L.control.zoom({ position: 'bottomright' }).addTo(this.map);
-    this.layers = L.layerGroup().addTo(this.map); this.onSelect = onSelect; this.onGeometry = onGeometry; this.onMove = onMove;
+    this.layers = L.layerGroup().addTo(this.map);this.highlightRenderer=L.svg(); this.onSelect = onSelect; this.onGeometry = onGeometry; this.onMove = onMove;
     this.map.on('moveend', () => { localStorage.setItem(VIEW_STORAGE_KEY, JSON.stringify({ center: [this.map.getCenter().lat, this.map.getCenter().lng], zoom: this.map.getZoom() })); this.render(); });
     this.map.createPane('rectangleSelection');this.map.getPane('rectangleSelection').style.zIndex='640';this.map.getPane('rectangleSelection').style.pointerEvents='none';this.selectionRenderer=L.svg({pane:'rectangleSelection'});
     this.map.on('mousemove',e=>{if(this.drawing&&this.rectangleFirst)this.previewRectangle(e.latlng);});
@@ -75,22 +76,24 @@ export class MapView {
   render() {
     if (!this.features) return;
     this.layers.clearLayers(); const bounds = this.map.getBounds().pad(0.2); const zoom = this.map.getZoom(); const groups = new Map();
+    const selectedGroup=this.grouping?.groups.get(this.selected),unified=selectedGroup&&isSectionGroup(selectedGroup.root)&&selectedGroup.members.length>1&&!this.individualSelection?selectedGroup:null;
     for (const f of this.features) {
       const rootId=this.grouping?.membership.get(f.id),collapsed=this.collapsedGroup(rootId,zoom);
       const isSelected = this.selected === f.id;const inGroup=this.selectedFamilyIds?.has(f.id),inRoute=this.routeGroups?.has(f.id);
       if (f.deleted || (!this.enabled.has(f.type)&&!inGroup&&!inRoute)) continue;
       if (f.geometry && (!collapsed||inGroup||inRoute) && (zoom>=15||isSelected||inRoute) && (bounds.contains([f.lat,f.lng]) || L.latLngBounds(f.geometry.map(p => [p.lat,p.lng])).intersects(bounds))) {
-        const poly = L.polygon(f.geometry.map(p => [p.lat,p.lng]), { color: inRoute?'#305ed0':f.color, fillOpacity: this.showAreaFill?f.opacity:isSelected&&!['zone','park','street','sector'].includes(f.type)?0.1:0, opacity:isSelected||inRoute?0.9:0.55, weight:isSelected?3:inRoute?2.5:1.2, dashArray:inRoute?'8 5':undefined, className:inRoute?'route-area':inGroup?'group-area':'', interactive:!this.drawing&&!this.placement, pmIgnore: false }).addTo(this.layers);
-        poly.on('click', () => {if(!this.drawing&&!this.placement)this.onSelect(f);});
-        if (this.mode === 'edit' && isSelected && !this.drawing) {
+        const poly = L.polygon(f.geometry.map(p => [p.lat,p.lng]), {renderer:inGroup?this.highlightRenderer:undefined,color:inRoute?'#305ed0':f.color,fillOpacity:inGroup?Math.max(f.opacity||.2,.16):this.showAreaFill?f.opacity:0, opacity:isSelected||inGroup||inRoute?0.9:0.55, weight:isSelected||inGroup?3:inRoute?2.5:1.2, dashArray:inRoute?'8 5':undefined, className:inRoute?'route-area':inGroup?'group-area':'', interactive:!this.drawing&&!this.placement, pmIgnore: false }).addTo(this.layers);
+        poly.on('click', () => {if(!this.drawing&&!this.placement)this.onSelect(unified&&rootId===unified.root.id?unified.root:f);});
+        if (this.mode === 'edit' && isSelected && !this.drawing && !unified) {
           poly.pm.enable({ allowSelfIntersection: false, snappable: false, removeVertexOn: this.vertexRemoval ? 'click' : 'contextmenu', removeLayerBelowMinVertexCount: false });
           poly.on('pm:edit', () => { const points = poly.getLatLngs()[0].map(p => ({ lat: p.lat,lng: p.lng })); if (points.length >= 3) this.onGeometry(points, poly.getBounds().getCenter(), f); });
         }
       }
+      if(unified&&rootId===unified.root.id){if(f.type==='block'&&bounds.contains([f.lat,f.lng]))this.marker(f);continue;}
       if(collapsed){
         if(rootId===f.id&&bounds.contains([f.lat,f.lng])&&(this.selected===f.id||this.grouping.membership.get(this.selected)!==rootId)){
           if(isSelected||inRoute)this.groupMarker(this.grouping.groups.get(rootId));
-          else{const p=this.map.project([f.lat,f.lng],zoom),key=`${Math.floor(p.x/65)}:${Math.floor(p.y/65)}`;if(!groups.has(key))groups.set(key,[]);groups.get(key).push(f);}
+          else if(this.showGroupMarkers){const p=this.map.project([f.lat,f.lng],zoom),key=`${Math.floor(p.x/65)}:${Math.floor(p.y/65)}`;if(!groups.has(key))groups.set(key,[]);groups.get(key).push(f);}
         }
         if(!isSelected||rootId===f.id)continue;
       }
@@ -101,16 +104,17 @@ export class MapView {
         if (!groups.has(key)) groups.set(key, []); groups.get(key).push(f);
       } else this.marker(f);
     }
+    if(unified&&!this.drawing){const points=unified.members.flatMap(f=>f.geometry?.length?f.geometry.map(p=>[p.lat,p.lng]):[[f.lat,f.lng]]),center=L.latLngBounds(points).getCenter();this.marker(unified.root,center,true);}
     for (const group of groups.values()) {
       if (group.length === 1) { const f=group[0],rootId=this.grouping?.membership.get(f.id);if(rootId===f.id&&this.collapsedGroup(rootId,zoom))this.groupMarker(this.grouping.groups.get(rootId));else this.marker(f);continue; }
       const lat = group.reduce((s,f) => s+f.lat,0)/group.length, lng = group.reduce((s,f) => s+f.lng,0)/group.length;
       L.marker([lat,lng], { interactive:!this.drawing&&!this.placement, icon: L.divIcon({ className: '', html: `<span class="cluster">${group.length}</span>`, iconSize: [38,38], iconAnchor: [19,19] }) }).on('click', () => {if(!this.drawing&&!this.placement)this.map.setView([lat,lng],zoom+2);}).addTo(this.layers);
     }
   }
-  marker(f) {
-    const park=f.type==='sector'?(this.features||[]).find(p=>p.id===f.parentId&&p.type==='park'&&!p.deleted):null;const markerTitle=park?(/^parque\s/i.test(park.name)?park.name:`Parque ${park.name}`):title(f);
-    const label = f.type === 'block' ? escapeHTML(f.blockCode || f.name) : createElement(categoryIcons[park?'park':f.type]).outerHTML;
-    const marker = L.marker([f.lat,f.lng], { interactive:!this.drawing&&!this.placement, zIndexOffset:this.selected===f.id?1000:0, draggable: !this.drawing && this.mode === 'edit' && this.selected === f.id, icon: L.divIcon({ className: '', html: `<span class="feature-marker ${f.type==='pending'?'pending-marker':''} ${this.selected === f.id ? 'selected' : ''} ${this.selectedFamilyIds?.has(f.id)?'in-group':''} ${this.routeGroups?.has(f.id)?'in-route':''}" style="--marker:${f.color}" aria-label="${escapeHTML(markerTitle)}">${label}</span>`, iconSize: [40,34], iconAnchor: [20,17] }) }).addTo(this.layers);
+  marker(f,position=null,unified=false) {
+    const park=f.type==='sector'?(this.features||[]).find(p=>p.id===f.parentId&&isSectionGroup(p)&&!p.deleted):null;const markerTitle=park?(isAvenue(park)||/^parque\s/i.test(park.name)?park.name:`Parque ${park.name}`):title(f);
+    const label = f.type === 'block' ? escapeHTML(f.blockCode || f.name) : createElement(categoryIcons[park?park.type:f.type]).outerHTML;
+    const marker = L.marker(position||[f.lat,f.lng], { interactive:!this.drawing&&!this.placement, zIndexOffset:this.selected===f.id?1000:0, draggable: !unified && !this.drawing && this.mode === 'edit' && this.selected === f.id, icon: L.divIcon({ className: '', html: `<span class="feature-marker ${unified?'unified-group':''} ${f.type==='pending'?'pending-marker':''} ${this.selected === f.id ? 'selected' : ''} ${this.selectedFamilyIds?.has(f.id)?'in-group':''} ${this.routeGroups?.has(f.id)?'in-route':''}" style="--marker:${f.color}" aria-label="${escapeHTML(markerTitle)}">${label}</span>`, iconSize: [40,34], iconAnchor: [20,17] }) }).addTo(this.layers);
     marker.bindTooltip(escapeHTML(markerTitle), { direction: 'top', permanent:false, className: ['zone','sector','street'].includes(f.type)?'area-label':'' }); marker.on('click', () => {if(!this.drawing&&!this.placement)this.onSelect(f);});
     marker.on('dragend', () => this.onMove(f, marker.getLatLng()));
   }
@@ -129,10 +133,11 @@ export class MapView {
   setLocation(position, follow) {
     const latlng = [position.coords.latitude, position.coords.longitude];
     if (!this.locationMarker) {
-      this.accuracy = L.circle(latlng, { radius: position.coords.accuracy, color: '#4285ed', weight: 1, fillOpacity: 0.1 }).addTo(this.map);
-      this.locationMarker = L.circleMarker(latlng, { radius: 7, color: '#fff', weight: 3, fillColor: '#4285ed', fillOpacity: 1 }).addTo(this.map);
+      this.map.createPane('userLocation');this.map.getPane('userLocation').style.zIndex='630';this.map.getPane('userLocation').style.pointerEvents='none';const renderer=L.canvas({pane:'userLocation'});
+      this.accuracy = L.circle(latlng, {renderer,radius:position.coords.accuracy,color:'#4285ed',weight:1,fillOpacity:0.08,interactive:false,pmIgnore:true}).addTo(this.map);
+      this.locationMarker=L.marker(latlng,{pane:'userLocation',interactive:false,pmIgnore:true,icon:L.divIcon({className:'',html:'<span class="user-location-dot" aria-label="Tu ubicación"><span>Tú</span></span>',iconSize:[22,22],iconAnchor:[11,11]})}).addTo(this.map);
     }
     this.accuracy.setLatLng(latlng).setRadius(position.coords.accuracy); this.locationMarker.setLatLng(latlng);
-    if (follow) this.map.setView(latlng, Math.max(this.map.getZoom(),17));
+    if (follow) this.map.setView(latlng, Math.max(this.map.getZoom(),17),{animate:false});
   }
 }

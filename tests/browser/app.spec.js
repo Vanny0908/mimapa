@@ -48,7 +48,7 @@ test('segunda pestaña solo consulta sin sobreescribir el almacenamiento',async(
 });
 test('iPhone 13 simulado: controles, GPS, modo oscuro y orientación',async({browser})=>{
   const context=await browser.newContext({baseURL:'http://localhost:4173/mimapa/',viewport:{width:390,height:844},isMobile:true,hasTouch:true,deviceScaleFactor:3,geolocation:{latitude:-5.19449,longitude:-80.63282,accuracy:10},permissions:['geolocation']});const page=await context.newPage();
-  const errors=await start(page);await expect(page.locator('.sidebar')).toBeHidden();await expect(page.locator('#mobile-records')).toBeVisible();await createBlock(page,'M');await page.locator('#close-detail').click();await page.locator('#gps').click();await expect(page.locator('.leaflet-overlay-pane canvas')).toBeVisible();
+  const errors=await start(page);await expect(page.locator('.sidebar')).toBeHidden();await expect(page.locator('#mobile-records')).toBeVisible();await createBlock(page,'M');await page.locator('#close-detail').click();await page.locator('#gps').click();await expect(page.locator('.user-location-dot')).toBeVisible();
   await page.locator('#settings').click();await page.locator('#theme').selectOption('dark');await expect(page.locator('html')).toHaveAttribute('data-theme','dark');await page.locator('#close-modal').click();
   expect(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth)).toBe(true);await page.setViewportSize({width:844,height:390});expect(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth)).toBe(true);expect(errors).toEqual([]);await context.close();
 });
