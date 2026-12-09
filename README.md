@@ -332,3 +332,10 @@ En Reparto, usa **Ordenar entregas** y los botones **Subir / Bajar** de cada par
 En modo Editar, tocar un perímetro selecciona ese tramo sin seleccionar los demás. La búsqueda por nombre conserva la vista del grupo completo. Numeración → Otros permite texto libre y rangos como 1-100; se guardan en addressNumber con numbering none para mantener compatibilidad con las reglas actuales de Firebase. Al buscar Avenida A 91, un rango 1-100 se ofrece como resultado individual y se resalta su área; no se infiere la ubicación exacta de una casa. Los extremos son inclusivos: si dos rangos se superponen, aparecen ambas coincidencias.
 
 Las calles también admiten Pares, Impares, Pares e impares, Sin especificar y Otros. Cada lado se registra como un tramo de la misma calle, con edición independiente y una sola agrupación en el buscador.
+
+### Selección automática de áreas
+El formulario ofrece Seleccionar rectángulo y Selección automática. La segunda usa el punto tocado para buscar una cara cerrada entre calles de OpenStreetMap; conserva contornos irregulares y permite mover sus vértices antes de volver al formulario. Usar este contorno no guarda el registro: solo Guardar lugar lo guarda. Ajustar contorno permite revisar también un perímetro manual. Cancelar conserva el borrador anterior.
+
+Se incluye public/data/talara-areas.json, un extracto público de OpenStreetMap descargado el 9 de diciembre de 2026, con atribución y licencia ODbL en sus metadatos. Fuente: https://api.openstreetmap.org/api/0.6/map.json?bbox=-81.30,-4.62,-81.24,-4.54 . La PWA lo guarda para uso sin conexión. Si no hay contorno local se consulta Overpass de VK Maps enviando solo las coordenadas, con plazo limitado y una pequeña caché. No se construyen límites ficticios cuando faltan calles cerradas. Los contornos son aproximados: las calles representan sus ejes, no límites catastrales.
+
+En Explorar, tocar un área selecciona solo ese registro. Buscar el nombre del grupo o pulsar Ver grupo completo muestra el conjunto.

@@ -6,7 +6,7 @@ return {
   base: './',
   plugins: [VitePWA({
     registerType: 'prompt',
-    includeAssets: ['icons/*.png'],
+    includeAssets: ['icons/*.png','data/*.json'],
     manifest: { name, short_name: name, description: 'Tu mapa personal para repartir y registrar lugares.', lang: 'es', start_url: './', scope: './', display: 'standalone', background_color: '#f4f6f2', theme_color: '#11695e', icons: [
       { src: 'icons/icon-192.png', sizes: '192x192', type: 'image/png' },
       { src: 'icons/icon-512.png', sizes: '512x512', type: 'image/png', purpose: 'any' },

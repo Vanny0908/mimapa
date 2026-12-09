@@ -23,12 +23,12 @@ export class MapView {
     this.map.createPane('rectangleSelection');this.map.getPane('rectangleSelection').style.zIndex='640';this.map.getPane('rectangleSelection').style.pointerEvents='none';this.selectionRenderer=L.svg({pane:'rectangleSelection'});
     this.map.on('mousemove',e=>{if(this.drawing&&this.rectangleFirst)this.previewRectangle(e.latlng);});
     this.map.on('click', e=>{if(this.drawing){this.rectangleClick(e.latlng);return;}if(this.placement && !this.drawing){const callback=this.placement;this.placement=null;callback(e.latlng);}});
-    this.map.on('contextmenu', e => { if (this.mode === 'register' && !this.drawing) onAdd(e.latlng); });
+    this.map.on('contextmenu', e => { if (this.mode === 'register' && !this.drawing && !this.placement && !this.reviewing) onAdd(e.latlng); });
     this.map.pm.setLang('es');this.map.pm.setGlobalOptions({snappable:false});
   }
   setMode(mode) { this.cancelDrawing(); this.mode = mode; this.render(); }
   cancelDrawing() {
-    this.map.pm.disableDraw();const wasDrawing=this.drawing;this.drawing=false;this.rectangleFirst=null;this.placement=null;
+    this.map.pm.disableDraw();const wasDrawing=this.drawing||this.reviewing;this.reviewing=false;if(this.reviewLayer){this.reviewLayer.pm.disable();this.map.removeLayer(this.reviewLayer);this.reviewLayer=null;}this.drawing=false;this.rectangleFirst=null;this.placement=null;
     if(this.rectangleLayer){this.map.removeLayer(this.rectangleLayer);this.rectangleLayer=null;}this.rectanglePreview=null;
     if(wasDrawing&&this.restoreDoubleClickZoom)this.map.doubleClickZoom.enable();this.restoreDoubleClickZoom=false;
     this.onSelectionState?.(null);if(wasDrawing)this.render();
@@ -36,6 +36,18 @@ export class MapView {
   draw() {
     this.cancelDrawing();this.drawing=true;this.restoreDoubleClickZoom=this.map.doubleClickZoom.enabled();this.map.doubleClickZoom.disable();
     this.rectangleLayer=L.layerGroup().addTo(this.map);this.onSelectionState?.('Toca la primera esquina del rectángulo.');this.render();
+  }
+  reviewArea(points){
+    this.cancelDrawing();this.reviewing=true;
+    this.reviewLayer=L.polygon(points.map(p=>[p.lat,p.lng]),{renderer:this.highlightRenderer,color:'#11695e',weight:3,fillOpacity:.2,pmIgnore:false,className:'area-draft'}).addTo(this.map);
+    this.reviewLayer.pm.enable({allowSelfIntersection:false,snappable:false,removeVertexOn:'contextmenu',removeLayerBelowMinVertexCount:false});
+    this.map.fitBounds(this.reviewLayer.getBounds(),{paddingTopLeft:window.innerWidth<=760?[30,330]:[40,210],paddingBottomRight:[30,110],maxZoom:19,animate:false});
+    this.onSelectionState?.('Revisa el contorno. Arrastra los vértices para ajustarlo; arrastra un punto intermedio para añadir otro.');this.render();
+  }
+  confirmArea(){
+    if(!this.reviewLayer)return;const points=this.reviewLayer.getLatLngs()[0].map(p=>({lat:p.lat,lng:p.lng}));
+    if(points.length<3||points.length>500){this.onSelectionState?.('El contorno necesita entre 3 y 500 vértices.');return;}
+    const center=this.reviewLayer.getBounds().getCenter();this.cancelDrawing();this.onGeometry(points,center);
   }
   previewRectangle(point){
     const bounds=L.latLngBounds(this.rectangleFirst,point);
@@ -70,7 +82,7 @@ export class MapView {
   groupMarker(group){
     const f=group.root;if(this.drawing)return;const isRoute=this.routeGroups?.has(f.id),selected=this.selected===f.id;
     const summary=group.blocks?`${group.blocks} manzanas`:group.areas?`${group.areas} áreas`:group.sectors?`${group.sectors} áreas / sectores`:`${Math.max(0,group.members.length-1)} lugares`;
-    const marker=L.marker([f.lat,f.lng],{interactive:!this.placement,zIndexOffset:selected?1000:200,icon:L.divIcon({className:'',html:`<span class="feature-marker zone-cluster ${selected?'group-active':''} ${isRoute?'in-route':''}" style="--marker:${f.color}" aria-label="${escapeHTML(f.name)}, ${summary}"><span class="zone-dot"></span></span>`,iconSize:[40,40],iconAnchor:[20,20]})}).on('click',()=>{if(!this.drawing&&!this.placement)this.onSelect(f);}).addTo(this.layers);
+    const marker=L.marker([f.lat,f.lng],{interactive:!this.placement,zIndexOffset:selected?1000:200,icon:L.divIcon({className:'',html:`<span class="feature-marker zone-cluster ${selected?'group-active':''} ${isRoute?'in-route':''}" style="--marker:${f.color}" aria-label="${escapeHTML(f.name)}, ${summary}"><span class="zone-dot"></span></span>`,iconSize:[40,40],iconAnchor:[20,20]})}).on('click',()=>{if(!this.drawing&&!this.placement&&!this.reviewing)this.onSelect(f);}).addTo(this.layers);
     marker.bindTooltip(`${escapeHTML(f.name)} · ${summary}`,{permanent:false,direction:'top'});
   }
   render() {
@@ -83,8 +95,8 @@ export class MapView {
       if(!this.showSavedAreas&&f.type!=='pending')continue;
       if (f.deleted || (!this.enabled.has(f.type)&&!inGroup&&!inRoute)) continue;
       if (f.geometry && (zoom>=15||isSelected||inRoute) && (bounds.contains([f.lat,f.lng]) || L.latLngBounds(f.geometry.map(p => [p.lat,p.lng])).intersects(bounds))) {
-        const poly = L.polygon(f.geometry.map(p => [p.lat,p.lng]), {renderer:inGroup?this.highlightRenderer:undefined,color:inRoute?'#305ed0':f.color,fillOpacity:inGroup?Math.max(f.opacity||.2,.16):this.showAreaFill?Math.min(f.opacity??.2,.12):0, opacity:isSelected||inGroup||inRoute?0.9:0.7, weight:isSelected||inGroup?3:inRoute?2.5:1.6, dashArray:inRoute?'8 5':undefined, className:inRoute?'route-area':inGroup?'group-area':'', interactive:!this.drawing&&!this.placement, pmIgnore: false }).addTo(this.layers);
-        poly.on('click', () => {if(!this.drawing&&!this.placement)this.onSelect(this.mode!=='edit'&&unified&&rootId===unified.root.id?unified.root:f);});
+        const poly = L.polygon(f.geometry.map(p => [p.lat,p.lng]), {renderer:inGroup?this.highlightRenderer:undefined,color:inRoute?'#305ed0':f.color,fillOpacity:inGroup?Math.max(f.opacity||.2,.16):this.showAreaFill?Math.min(f.opacity??.2,.12):0, opacity:isSelected||inGroup||inRoute?0.9:0.7, weight:isSelected||inGroup?3:inRoute?2.5:1.6, dashArray:inRoute?'8 5':undefined, className:inRoute?'route-area':inGroup?'group-area':'', interactive:!this.drawing&&!this.placement&&!this.reviewing, pmIgnore: false }).addTo(this.layers);
+        poly.on('click', () => {if(!this.drawing&&!this.placement&&!this.reviewing)this.onSelect(f);});
         if (this.mode === 'edit' && isSelected && !this.drawing && !unified) {
           poly.pm.enable({ allowSelfIntersection: false, snappable: false, removeVertexOn: this.vertexRemoval ? 'click' : 'contextmenu', removeLayerBelowMinVertexCount: false });
           poly.on('pm:edit', () => { const points = poly.getLatLngs()[0].map(p => ({ lat: p.lat,lng: p.lng })); if (points.length >= 3) this.onGeometry(points, poly.getBounds().getCenter(), f); });
@@ -109,14 +121,14 @@ export class MapView {
     for (const group of groups.values()) {
       if (group.length === 1) { const f=group[0],rootId=this.grouping?.membership.get(f.id);if(rootId===f.id&&this.collapsedGroup(rootId,zoom))this.groupMarker(this.grouping.groups.get(rootId));else this.marker(f);continue; }
       const lat = group.reduce((s,f) => s+f.lat,0)/group.length, lng = group.reduce((s,f) => s+f.lng,0)/group.length;
-      L.marker([lat,lng], { interactive:!this.drawing&&!this.placement, icon: L.divIcon({ className: '', html: `<span class="cluster">${group.length}</span>`, iconSize: [38,38], iconAnchor: [19,19] }) }).on('click', () => {if(!this.drawing&&!this.placement)this.map.setView([lat,lng],zoom+2);}).addTo(this.layers);
+      L.marker([lat,lng], { interactive:!this.drawing&&!this.placement&&!this.reviewing, icon: L.divIcon({ className: '', html: `<span class="cluster">${group.length}</span>`, iconSize: [38,38], iconAnchor: [19,19] }) }).on('click', () => {if(!this.drawing&&!this.placement&&!this.reviewing)this.map.setView([lat,lng],zoom+2);}).addTo(this.layers);
     }
   }
   marker(f,position=null,unified=false) {
     const park=f.type==='sector'?(this.features||[]).find(p=>p.id===f.parentId&&isSectionGroup(p)&&!p.deleted):null;const markerTitle=park?sectionGroupTitle(park):title(f);
     const label = f.type === 'block' ? escapeHTML(f.blockCode || f.name) : createElement(categoryIcons[park?park.type:f.type]).outerHTML;
-    const marker = L.marker(position||[f.lat,f.lng], { interactive:!this.drawing&&!this.placement, zIndexOffset:this.selected===f.id?1000:0, draggable: !unified && !this.drawing && this.mode === 'edit' && this.selected === f.id, icon: L.divIcon({ className: '', html: `<span class="feature-marker ${unified?'unified-group':''} ${f.type==='pending'?'pending-marker':''} ${this.selected === f.id ? 'selected' : ''} ${this.selectedFamilyIds?.has(f.id)?'in-group':''} ${this.routeGroups?.has(f.id)?'in-route':''}" style="--marker:${f.color}" aria-label="${escapeHTML(markerTitle)}">${label}</span>`, iconSize: [40,34], iconAnchor: [20,17] }) }).addTo(this.layers);
-    marker.bindTooltip(escapeHTML(markerTitle), { direction: 'top', permanent:false, className: ['zone','sector','street'].includes(f.type)?'area-label':'' }); marker.on('click', () => {if(!this.drawing&&!this.placement)this.onSelect(f);});
+    const marker = L.marker(position||[f.lat,f.lng], { interactive:!this.drawing&&!this.placement&&!this.reviewing, zIndexOffset:this.selected===f.id?1000:0, draggable: !unified && !this.drawing && this.mode === 'edit' && this.selected === f.id, icon: L.divIcon({ className: '', html: `<span class="feature-marker ${unified?'unified-group':''} ${f.type==='pending'?'pending-marker':''} ${this.selected === f.id ? 'selected' : ''} ${this.selectedFamilyIds?.has(f.id)?'in-group':''} ${this.routeGroups?.has(f.id)?'in-route':''}" style="--marker:${f.color}" aria-label="${escapeHTML(markerTitle)}">${label}</span>`, iconSize: [40,34], iconAnchor: [20,17] }) }).addTo(this.layers);
+    marker.bindTooltip(escapeHTML(markerTitle), { direction: 'top', permanent:false, className: ['zone','sector','street'].includes(f.type)?'area-label':'' }); marker.on('click', () => {if(!this.drawing&&!this.placement&&!this.reviewing)this.onSelect(f);});
     marker.on('dragend', () => this.onMove(f, marker.getLatLng()));
   }
   showRoute(route, stops) {

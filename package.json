@@ -7,7 +7,7 @@
     "dev": "vite --host 0.0.0.0",
     "build": "vite build",
     "preview": "vite preview --host 0.0.0.0",
-    "test": "vitest run tests/core.test.js tests/repository.test.js tests/deliveries.test.js tests/areas.test.js tests/editor.test.js",
+    "test": "vitest run tests/core.test.js tests/repository.test.js tests/deliveries.test.js tests/areas.test.js tests/editor.test.js tests/boundary.test.js",
     "test:e2e": "npm run build && playwright test",
     "test:integration": "firebase emulators:exec --only firestore,auth --project demo-mimapa \"vitest run tests/firebase.integration.test.js\"",
     "test:rules": "firebase emulators:exec --only firestore --project demo-mimapa \"vitest run tests/rules.test.js\""

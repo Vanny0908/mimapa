@@ -48,3 +48,5 @@ dialog{width:min(610px,calc(100% - 32px));max-height:calc(var(--viewport-height)
 .map-tools>.icon-button{justify-self:center}
 
 .stop-reorder{display:flex;gap:8px;margin:8px 0 4px 36px}.stop-reorder button{min-height:44px;min-width:92px;padding:9px 12px;font-size:12px}.stop-reorder button:disabled{cursor:default;opacity:.35}.delivery-stop:focus{outline:2px solid var(--green);outline-offset:4px;border-radius:8px}#order-deliveries{margin-bottom:18px;min-height:44px}@media(max-width:760px){.stop-reorder{margin-left:0}.stop-reorder button{flex:1}}
+
+.area-methods{display:flex;flex-wrap:wrap;gap:10px}.area-methods button{flex:1;min-height:48px;min-width:180px}.geometry-section{flex-wrap:wrap}#confirm-area-draw{background:var(--green);color:var(--paper)}

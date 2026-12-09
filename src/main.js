@@ -8,6 +8,7 @@ import { configured, configurationError, watchAuth, loginGoogle, loginEmail, log
 import { Repository } from './repository.js';
 import { acquireWriter } from './storage.js';
 import { MapView } from './map.js';
+import { suggestBoundary } from './boundary.js';
 import { Geolocation } from './geolocation.js';
 import { download, parseImport } from './transfer.js';
 import { NUMBERING, AREA_KINDS, CONTAINER_TYPES, hierarchyLabel, validateHierarchy, isSectionGroup, sectionParent, numberingLabel, isStreet, sectionGroupLabel } from './hierarchy.js';
@@ -34,7 +35,7 @@ function labelledTitle(f){
   return prefix?.test(start)?name:`${label} ${name}`;
 }
 
-let editorReturn=null,pendingPlacementDraft=null;
+let editorReturn=null,pendingPlacementDraft=null,autoAreaRequest=null;
 let mode='explore', selected=null, activeUser=null, importRows=[], pendingGeometry=null, theme=localStorage.getItem('theme')||'system';
 const enabled = new Set(Object.keys(TYPES));
 const repo = new Repository();
@@ -60,7 +61,7 @@ $('#app').innerHTML=`
     <div class="map-tools"><button class="icon-button" id="layers" aria-label="Capas">${icon('layers')}</button><button id="toggle-saved-areas" class="icon-button gps-control" aria-label="Mis áreas" aria-pressed="true" title="Ocultar mis áreas">${icon('eye')}<span>Mis áreas</span></button><span></span><button class="icon-button gps-control" id="gps" aria-label="Mi ubicación" title="Mostrar mi ubicación">${icon('locate-fixed')}<span id="gps-label">Mi ubicación</span></button><button class="icon-button gps-control" id="follow" aria-label="Seguir ubicación" aria-pressed="false" title="Seguir mi ubicación mientras me muevo">${icon('navigation')}<span>Seguir</span></button></div>
     <div class="mode-bar" role="group" aria-label="Modo de uso"><button data-mode="explore" class="active">${icon('map')}<span>Explorar</span></button><button data-mode="register">${icon('plus')}<span>Registrar</span></button><button data-mode="edit">${icon('pencil')}<span>Editar</span></button><button id="quick-pending" disabled aria-label="Punto temporal">${icon('flag')}<span>Punto temporal</span></button></div>
     <div id="mode-hint" class="mode-hint" hidden></div>
-    <div id="rectangle-help" class="rectangle-help" hidden><span id="rectangle-message" role="status"></span><button type="button" id="cancel-area-draw">Cancelar selección</button></div>
+    <div id="rectangle-help" class="rectangle-help" hidden><span id="rectangle-message" role="status"></span><button type="button" id="confirm-area-draw" hidden>Usar este contorno</button><button type="button" id="cancel-area-draw">Cancelar selección</button></div>
     <button id="add" disabled class="add-button">${icon('plus')}<span>Agregar lugar</span></button>
     <button id="delivery-button" disabled class="delivery-button">${icon('route')}<span>Reparto <span data-delivery-count></span></span></button>
     <button id="mobile-records" class="mobile-records icon-button" aria-label="Mis registros">${icon('list')}</button>
@@ -79,7 +80,7 @@ function modal(name, html, kicker='MI ESPACIO') { $('#modal-title').textContent=
 function closeModal() { $('#modal').close(); }
 $('#close-modal').onclick=closeModal;
 $('#modal').addEventListener('click',e=>{if(e.target===$('#modal')){const r=e.target.getBoundingClientRect();if(e.clientX<r.left||e.clientX>r.right||e.clientY<r.top||e.clientY>r.bottom)closeModal();}});
-const map = new MapView(f=>showDetail(f,true,mode==='edit'), p=>openEditor(null,p), (points,center,f)=>{
+const map = new MapView(f=>showDetail(f,true,true), p=>{if(!drawDraft)openEditor(null,p);}, (points,center,f)=>{
   if(f){repo.save({...f,geometry:points,lat:center.lat,lng:center.lng}).catch(fail);}
   else {pendingGeometry=points;openEditor(null,center);}
 }, (f,p)=>repo.save({...f,lat:p.lat,lng:p.lng}).catch(fail));
@@ -91,9 +92,9 @@ function setSavedAreasVisibility(visible){
 }
 $('#toggle-saved-areas').onclick=()=>setSavedAreasVisibility(!map.showSavedAreas);
 setSavedAreasVisibility(map.showSavedAreas);
-map.onSelectionState=message=>{$('#rectangle-help').hidden=!message;$('#rectangle-message').textContent=message||'';};
-function cancelAreaSelection(){const draft=drawDraft,note=pendingPlacementDraft;drawDraft=null;pendingPlacementDraft=null;map.cancelDrawing();if(draft)openEditor(draft,{lat:draft.lat,lng:draft.lng});else if(note&&note.scope===repo.scope)openPending(note.feature,note.point,note.text);}
-$('#cancel-area-draw').onclick=cancelAreaSelection;
+map.onSelectionState=message=>{$('#rectangle-help').hidden=!message;$('#rectangle-message').textContent=message||'';$('#confirm-area-draw').hidden=!map.reviewing;};
+function cancelAreaSelection(){autoAreaRequest?.abort();autoAreaRequest=null;const draft=drawDraft,note=pendingPlacementDraft;drawDraft=null;pendingPlacementDraft=null;map.cancelDrawing();if(draft)openEditor(draft,{lat:draft.lat,lng:draft.lng});else if(note&&note.scope===repo.scope)openPending(note.feature,note.point,note.text);}
+$('#cancel-area-draw').onclick=cancelAreaSelection;$('#confirm-area-draw').onclick=()=>map.confirmArea();
 
 const gps = new Geolocation((p,follow)=>map.setLocation(p,follow),toast,active=>{$('#follow').classList.toggle('active',active);$('#follow').setAttribute('aria-pressed',String(active));},status=>{$('#gps').disabled=status.loading;$('#gps').setAttribute('aria-busy',String(status.loading));$('#gps-label').textContent=status.loading?'Buscando…':'Mi ubicación';if(Number.isFinite(status.accuracy))$('#gps').title=`Mi ubicación · precisión aproximada de ${Math.round(status.accuracy)} m`;});
 $('#gps').onclick=()=>{closeDetail();gps.locate();};$('#follow').onclick=()=>{if(gps.watchId===null)closeDetail();gps.toggle();};
@@ -102,7 +103,7 @@ const grouping = new GroupingPanel({repo,modal,closeModal,onSelect:showDetail,to
 const deliveries = new DeliveryPanel({repository:deliveryRepo,places:repo,map,modal,closeModal,toast,fail,refreshIcons});
 $('#nav-deliveries').onclick=()=>deliveries.open();$('#delivery-button').onclick=()=>deliveries.open();
 function setMode(next) {
-  if(map.drawing)drawDraft=null;
+  if(autoAreaRequest){autoAreaRequest.abort();autoAreaRequest=null;drawDraft=null;}if(map.drawing||map.reviewing||map.placement)drawDraft=null;
   mode=next;map.setMode(mode);document.querySelectorAll('[data-mode]').forEach(el=>el.classList.toggle('active',el.dataset.mode===mode));
   $('#mode-hint').hidden=mode==='explore';$('#mode-hint').textContent=mode==='edit'?'Modo edición · selecciona un lugar para modificarlo':'Modo registro · mantén pulsado el mapa o agrega un lugar';
   if(selected)showDetail(repo.features.find(f=>f.id===selected),true,map.individualSelection);
@@ -155,13 +156,14 @@ repo.addEventListener('change',updateUI);
 deliveryRepo.addEventListener('change',updateUI);
 window.addEventListener('online',()=>{repo.retry();deliveryRepo.retry();updateUI();});window.addEventListener('offline',updateUI);
 watchAuth(async user=>{
-  activeUser=user;pendingPlacementDraft=null;map.expandedGroups.clear();map.cancelDrawing();drawDraft=null;editorReturn=null;closeDetail();closeModal();
+  autoAreaRequest?.abort();autoAreaRequest=null;activeUser=user;pendingPlacementDraft=null;map.expandedGroups.clear();map.cancelDrawing();drawDraft=null;editorReturn=null;closeDetail();closeModal();
   $('#account-name').textContent=user?.displayName||user?.email||'Espacio local';$('#account-caption').textContent=user?'Cuenta privada · Firebase':'Solo en este navegador';
   $('#local-notice').innerHTML=`${icon(user?'cloud-check':'map-pin')}<div><strong>${user?'Un mapa, todos tus dispositivos':'Tu espacio local'}</strong><p>${user?'Los cambios se sincronizan con tu cuenta.':'Inicia sesión para sincronizar. Exporta una copia para proteger tus datos.'}</p></div>`;
   try{await Promise.all([repo.start(user),deliveryRepo.start(user)]);}catch(e){fail(e);}refreshIcons();
 });
 function closeDetail(){map.individualSelection=false;map.expandedGroups.clear();selected=null;map.selected=null;map.selectedFamilyIds=new Set();$('#detail').hidden=true;map.render();}
 function showDetail(f,focus=true,individual=false) {
+  if(drawDraft&&(map.reviewing||autoAreaRequest||map.placement))return;
   if(focus&&f&&f.type!=='pending'&&!map.showSavedAreas)setSavedAreasVisibility(true);
   if(focus&&f){const group=parkOf(f);if(group&&!individual)f=group;map.individualSelection=individual;}
   if(!f||f.deleted)return;f={...f,color:colorFor(f)};$('#detail').classList.toggle('group-detail',['zone','park','street','sector'].includes(f.type));selected=f.id;map.selected=f.id;if(focus)map.focus(f);
@@ -188,6 +190,7 @@ function showDetail(f,focus=true,individual=false) {
     };
     $('#detail').append(inside);
   }
+  const wholeRoot=repo.features.find(p=>p.id===map.grouping?.membership.get(f.id)&&!p.deleted);if(map.individualSelection&&wholeRoot&&map.grouping.groups.get(wholeRoot.id)?.members.length>1){const button=document.createElement('button');button.id='show-whole-group';button.className='secondary full-width';button.textContent='Ver grupo completo';button.onclick=()=>showDetail(wholeRoot,true,false);$('#detail').append(button);}
   if(f.type==='zone'){const addBlock=document.createElement('button');addBlock.id='add-block-to-zone';addBlock.className='primary full-width';addBlock.textContent='Nueva manzana en esta urbanización / A.A.H.H.';addBlock.onclick=()=>{editorReturn=null;pendingGeometry=null;setMode('register');const point={lat:f.lat,lng:f.lng};openEditor({...editorValues(null,point),type:'block',parentId:f.id,urbanization:f.name,district:f.district,province:f.province,department:f.department},point);};$('#detail').append(addBlock);}
   if(['zone','park','sector'].includes(f.type)){const groupButton=document.createElement('button');groupButton.className='secondary full-width';groupButton.id='manage-group';groupButton.textContent='Agrupar manzanas y lugares';groupButton.onclick=()=>grouping.open(f);$('#detail').append(groupButton);}
   if(['zone','park','street'].includes(f.type)&&!isSectionGroup(f)){
@@ -219,11 +222,11 @@ function openEditor(f=null,point=null) {
   if(!f)editorReturn=null;
   const parentCreation=!!editorReturn&&!f?.id;
   const center=point||map.center();const value=editorValues(f,center);
-  const geometry=f?.geometry||pendingGeometry;
+  const geometry=f&&Object.hasOwn(f,'geometry')?f.geometry:pendingGeometry;
   modal(parentCreation?'Crear su urbanización o A.A.H.H.':f?.id?'Editar lugar':'Registrar un lugar',`<form id="feature-form">${!f?.id&&!parentCreation?'<button type="button" class="text-button" id="pending-instead">Solo anotar un punto temporal</button>':''}${parentCreation?'<button type="button" class="text-button" id="back-to-record">← Volver al lugar que estaba registrando</button>':''}${editorIdentity(value,repo.features,f)}
-  <p class="eyebrow">3 · PUNTO O PERÍMETRO</p><section class="area-tools"><strong>Marcar el área</strong><p class="small muted">Selecciona dos esquinas opuestas sobre el mapa. En el teléfono, toca una esquina y después la otra.</p><button type="button" class="secondary" id="draw-rectangle">Seleccionar rectángulo</button><p id="area-tool-feedback" class="small" role="status">${geometry?'Ya hay un perímetro seleccionado. Puedes reemplazarlo o quitarlo.':''}</p></section>
+  <p class="eyebrow">3 · PUNTO O PERÍMETRO</p><section class="area-tools"><strong>Marcar el área</strong><p class="small muted">Elige Rectángulo para marcar dos esquinas, o Automática para tocar dentro del terreno. Después puedes ajustar el contorno.</p><div class="area-methods"><button type="button" class="secondary" id="draw-rectangle">Seleccionar rectángulo</button><button type="button" class="primary" id="draw-automatic">Selección automática</button></div><p class="small muted">Automática: toca dentro del terreno y revisa la propuesta antes de guardarla. Usa las calles de Talara incluidas en la app. Si faltan datos, consulta en Internet solo las coordenadas del punto.</p><p id="area-tool-feedback" class="small" role="status">${geometry?'Ya hay un perímetro seleccionado. Puedes reemplazarlo o quitarlo.':''}</p></section>
   <details id="extra-options" class="editor-extra"><summary>Más opciones y ubicación</summary><p class="small muted">La ubicación habitual ya está completada. Cámbiala solo si este registro lo necesita.</p><div class="form-grid">${field('district','Distrito',value.district)}${field('province','Provincia',value.province)}${field('department','Departamento',value.department)}<p id="category-color-note" class="small muted" hidden></p><label class="field" data-color-field><span>Color del registro</span><input type="color" name="color" value="${value.color}"></label>${field('lat','Latitud',value.lat,{type:'number',numeric:true,required:true})}${field('lng','Longitud',value.lng,{type:'number',numeric:true,required:true})}${field('sector','Sector o etapa (opcional)',value.sector)}<label class="field full"><span>Descripción (opcional)</span><textarea name="description" maxlength="3000" rows="2">${esc(value.description)}</textarea></label><label class="field full"><span>Referencias adicionales (opcional)</span><textarea name="references" maxlength="3000" rows="2" placeholder="Ej. Frente al parque, ingreso por la avenida">${esc(value.references)}</textarea></label><label class="field full"><span>Opacidad del perímetro</span><input name="opacity" type="range" min="0" max="1" step="0.05" value="${value.opacity}"></label></div></details>
-  <input type="hidden" name="urbanization" value="${esc(value.urbanization)}"><input type="hidden" name="blockId" value="${esc(value.blockId)}"><div class="geometry-section"><span>${icon('hexagon')}${geometry?`Perímetro de ${geometry.length} vértices`:'Sin perímetro · basta con un punto'}</span>${geometry?'<button type="button" class="text-button danger" id="remove-polygon">Quitar</button>':''}</div>${f?.id?`<p class="small muted">Creado: ${esc(formatDate(f.createdAt))}<br>Modificado: ${esc(formatDate(f.updatedAt))} · Versión ${f.version}</p>`:''}<p class="small muted">Evita guardar datos personales de los clientes.</p><p id="form-error" class="form-error" role="alert"></p><div class="form-actions"><button type="button" class="secondary" id="cancel-form">${parentCreation?'Volver sin crear':'Cancelar'}</button><button type="button" class="secondary" id="save-and-next">Guardar y ubicar otra manzana</button><button class="primary" type="submit">${icon('check')}${f?.id?'Guardar cambios':'Guardar lugar'}</button></div></form>`,'REGISTRO EN TALARA');
+  <input type="hidden" name="urbanization" value="${esc(value.urbanization)}"><input type="hidden" name="blockId" value="${esc(value.blockId)}"><div class="geometry-section"><span>${icon('hexagon')}${geometry?`Perímetro de ${geometry.length} vértices`:'Sin perímetro · basta con un punto'}</span>${geometry?'<button type="button" class="text-button" id="adjust-area">Ajustar contorno</button><button type="button" class="text-button danger" id="remove-polygon">Quitar</button>':''}</div>${f?.id?`<p class="small muted">Creado: ${esc(formatDate(f.createdAt))}<br>Modificado: ${esc(formatDate(f.updatedAt))} · Versión ${f.version}</p>`:''}<p class="small muted">Evita guardar datos personales de los clientes.</p><p id="form-error" class="form-error" role="alert"></p><div class="form-actions"><button type="button" class="secondary" id="cancel-form">${parentCreation?'Volver sin crear':'Cancelar'}</button><button type="button" class="secondary" id="save-and-next">Guardar y ubicar otra manzana</button><button class="primary" type="submit">${icon('check')}${f?.id?'Guardar cambios':'Guardar lugar'}</button></div></form>`,'REGISTRO EN TALARA');
   let editorGeometry=geometry;
   const form=$('#feature-form');
   if($('#pending-instead'))$('#pending-instead').onclick=()=>openPending(null,{lat:Number(form.elements.lat.value),lng:Number(form.elements.lng.value)});
@@ -241,11 +244,21 @@ function openEditor(f=null,point=null) {
   const updateKind=()=>identity.sync();form.elements.type.onchange=updateKind;updateKind();
   for(const button of form.querySelectorAll('[data-preset]'))button.onclick=()=>{const preset=button.dataset.preset;form.elements.type.value=['urbanization','settlement'].includes(preset)?'zone':preset;if(['urbanization','settlement'].includes(preset))form.elements.areaKind.value=preset;if(preset==='park')form.elements.areaKind.value='park';if(preset==='street')form.elements.areaKind.value='street';updateKind();};
   const beginDrawing=()=>{
-    const fields=Object.fromEntries(new FormData(form));const draft={...value,...fields,lat:Number(fields.lat),lng:Number(fields.lng),opacity:Number(fields.opacity),id:f?.id};
+    const draft=capture().feature;
     closeModal();closeDetail();setMode(f?.id?'edit':'register');drawDraft=draft;map.draw();$('#mode-hint').hidden=true;
   };
   $('#draw-rectangle').onclick=beginDrawing;
-  const removeGeometry=()=>{editorGeometry=null;$('.geometry-section>span').textContent='Sin perímetro · basta con un punto';$('#area-tool-feedback').textContent='Sin perímetro. Puedes crear otra área.';$('#remove-polygon')?.remove();};
+  const beginReview=points=>{const draft=capture().feature;closeModal();closeDetail();setMode(f?.id?'edit':'register');drawDraft=draft;map.reviewArea(points);$('#mode-hint').hidden=true;};
+  if($('#adjust-area'))$('#adjust-area').onclick=()=>beginReview(editorGeometry);
+  $('#draw-automatic').onclick=()=>{
+    const draft=capture().feature,scope=repo.scope;closeModal();closeDetail();setMode(f?.id?'edit':'register');drawDraft=draft;
+    map.armPlacement(async point=>{
+      const controller=new AbortController();autoAreaRequest=controller;map.onSelectionState('Buscando el contorno entre las calles cercanas…');
+      try{const points=await suggestBoundary(point,{signal:controller.signal});if(autoAreaRequest!==controller||repo.scope!==scope)return;autoAreaRequest=null;map.reviewArea(points);toast('Propuesta aproximada: revisa y ajusta los bordes antes de usarla.');}
+      catch(error){if(autoAreaRequest!==controller||repo.scope!==scope)return;autoAreaRequest=null;const savedDraft=drawDraft;drawDraft=null;map.cancelDrawing();if(savedDraft){openEditor(savedDraft,{lat:savedDraft.lat,lng:savedDraft.lng});$('#area-tool-feedback').textContent=error.message;}}
+    });map.onSelectionState('Toca dentro del terreno que quieras delimitar automáticamente.');$('#mode-hint').hidden=true;
+  };
+  const removeGeometry=()=>{editorGeometry=null;$('.geometry-section>span').textContent='Sin perímetro · basta con un punto';$('#area-tool-feedback').textContent='Sin perímetro. Puedes crear otra área.';$('#remove-polygon')?.remove();$('#adjust-area')?.remove();};
   if($('#remove-polygon'))$('#remove-polygon').onclick=removeGeometry;
   $('#save-and-next').onclick=()=>{form.dataset.next='yes';form.requestSubmit();};
   form.onsubmit=async e=>{
@@ -289,7 +302,7 @@ function performSearch(){
 $('#search').oninput=performSearch;$('#search').onfocus=performSearch;
 $('#search').onkeydown=e=>{if(e.key==='Escape')$('#suggestions').hidden=true;if(e.key==='Enter')$('#suggestions button')?.click();if(e.key==='ArrowDown'){$('#suggestions button')?.focus();e.preventDefault();}};
 document.addEventListener('click',e=>{if(!e.target.closest('.search-wrap'))$('#suggestions').hidden=true;});
-document.addEventListener('keydown',e=>{if(e.key==='/'&&!['INPUT','TEXTAREA','SELECT'].includes(document.activeElement.tagName)){e.preventDefault();$('#search').focus();}if(e.key==='Escape'){if(map.drawing||map.placement){e.preventDefault();cancelAreaSelection();}else{map.cancelDrawing();drawDraft=null;}}});
+document.addEventListener('keydown',e=>{if(e.key==='/'&&!['INPUT','TEXTAREA','SELECT'].includes(document.activeElement.tagName)){e.preventDefault();$('#search').focus();}if(e.key==='Escape'){if(map.drawing||map.placement||map.reviewing||autoAreaRequest){e.preventDefault();cancelAreaSelection();}else{map.cancelDrawing();drawDraft=null;}}});
 function layerButtons(){return Object.entries(TYPES).map(([k,v])=>`<label class="layer-row">${icon(v.icon)}<span>${v.label==='Manzana'?'Manzanas':v.label}</span><input type="checkbox" data-layer="${k}" ${enabled.has(k)?'checked':''}><span class="switch" aria-hidden="true"></span></label>`).join('');}
 function bindLayers(container){container.querySelectorAll('[data-layer]').forEach(el=>el.onchange=()=>{if(el.checked)enabled.add(el.dataset.layer);else enabled.delete(el.dataset.layer);updateUI();renderQuickLayers();});}
 function renderQuickLayers(){$('#quick-layers').innerHTML=['block','lot','reference'].map(k=>`<div class="quick-layer"><span>${icon(TYPES[k].icon)}${k==='block'?'Manzanas':k==='lot'?'Lotes':'Referencias'}</span><span class="layer-state ${enabled.has(k)?'on':''}">${enabled.has(k)?icon('check'):'—'}</span></div>`).join('');refreshIcons();}
