@@ -1,0 +1,12 @@
+node_modules/
+dist/
+.env
+.env.local
+.env.*.local
+*-debug.log
+.firebase/
+coverage/
+playwright-report/
+test-results/
+audit-report.json
+.tools/

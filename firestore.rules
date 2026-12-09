@@ -1,0 +1,73 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+    // Sustituir por el UID de Authentication. Nunca por correo ni API key.
+    function authorized(userId) {
+      return request.auth != null && request.auth.uid == userId
+        && request.auth.uid in ['y7kUMFSCKiODkRjd1z7h0yp1lbe2'];
+    }
+    function shortText(value) { return value is string && value.size() <= 160; }
+    function valid(data, featureId) {
+      return data.keys().hasAll(['id','type','name','blockCode','urbanization','sector','district','province','department','lat','lng','geometry','color','opacity','description','references','blockId','createdAt','updatedAt','version','deleted','mutationId','serverCreatedAt','serverUpdatedAt'])
+        && data.keys().hasOnly(['id','type','name','blockCode','urbanization','sector','district','province','department','lat','lng','geometry','color','opacity','description','references','blockId','parentId','areaKind','numbering','addressNumber','createdAt','updatedAt','version','deleted','mutationId','serverCreatedAt','serverUpdatedAt'])
+        && data.id == featureId && featureId.size() <= 128
+        && (!('parentId' in data) || shortText(data.parentId))
+        && (!('addressNumber' in data) || shortText(data.addressNumber))
+        && (!('areaKind' in data) || data.areaKind in ['urbanization','park','settlement','street','passage','other'])
+        && (!('numbering' in data) || data.numbering in ['none','even','odd','mixed'])
+        && data.type in ['pending','zone','sector','block','lot','house','entrance','street','business','park','reference','custom']
+        && shortText(data.name) && data.name.size() > 0
+        && shortText(data.blockCode) && shortText(data.urbanization) && shortText(data.sector)
+        && shortText(data.district) && shortText(data.province) && shortText(data.department) && shortText(data.blockId)
+        && data.description is string && data.description.size() <= 3000
+        && data.references is string && data.references.size() <= 3000
+        && data.lat is number && data.lat >= -90 && data.lat <= 90
+        && data.lng is number && data.lng >= -180 && data.lng <= 180
+        && data.color is string && data.color.matches('^#[0-9a-fA-F]{6}$')
+        && data.opacity is number && data.opacity >= 0 && data.opacity <= 1
+        && (data.geometry == null || (data.geometry is list && data.geometry.size() >= 3 && data.geometry.size() <= 500))
+        && data.createdAt is string && data.createdAt.size() <= 40
+        && data.updatedAt is string && data.updatedAt.size() <= 40
+        && data.version is int && data.version > 0 && data.deleted is bool
+        && data.mutationId is string && data.mutationId.size() <= 128
+        && data.serverCreatedAt is timestamp && data.serverUpdatedAt == request.time;
+    }
+    function point(p) { return p is map && p.keys().hasOnly(['lat','lng']) && p.lat is number && p.lat >= -90 && p.lat <= 90 && p.lng is number && p.lng >= -180 && p.lng <= 180; }
+    function validRun(d) {
+      return d.keys().hasAll(['id','name','packages','origin','returnToStart','route','createdAt','updatedAt','version','deleted','mutationId','serverCreatedAt','serverUpdatedAt'])
+        && d.keys().hasOnly(['id','name','packages','origin','returnToStart','route','createdAt','updatedAt','version','deleted','mutationId','serverCreatedAt','serverUpdatedAt'])
+        && d.id == 'active' && shortText(d.name) && d.name.size() > 0
+        && d.packages is list && d.packages.size() <= 200
+        && (d.origin == null || point(d.origin)) && d.returnToStart is bool
+        && (d.route == null || (d.route is map && d.route.keys().hasAll(['provider','stopIds','distance','duration','geometry','calculatedAt'])
+          && d.route.keys().hasOnly(['provider','stopIds','distance','duration','geometry','calculatedAt'])
+          && d.route.provider in ['estimate','ors'] && d.route.stopIds is list && d.route.stopIds.size() <= 48
+          && d.route.distance is number && d.route.distance >= 0 && (d.route.duration == null || (d.route.duration is number && d.route.duration >= 0))
+          && d.route.geometry is list && d.route.geometry.size() <= 20000 && shortText(d.route.calculatedAt)))
+        && d.createdAt is string && d.createdAt.size() <= 40 && d.updatedAt is string && d.updatedAt.size() <= 40
+        && d.version is int && d.version > 0 && d.deleted is bool && shortText(d.mutationId)
+        && d.serverCreatedAt is timestamp && d.serverUpdatedAt == request.time;
+    }
+    match /users/{userId}/deliveryRuns/{runId} {
+      allow read: if authorized(userId);
+      allow create: if authorized(userId) && runId == 'active' && validRun(request.resource.data)
+        && request.resource.data.version == 1 && request.resource.data.serverCreatedAt == request.time;
+      allow update: if authorized(userId) && runId == 'active' && validRun(request.resource.data)
+        && request.resource.data.version == resource.data.version + 1
+        && request.resource.data.createdAt == resource.data.createdAt
+        && request.resource.data.serverCreatedAt == resource.data.serverCreatedAt;
+      allow delete: if false;
+    }
+    match /users/{userId}/mapFeatures/{featureId} {
+      allow read: if authorized(userId);
+      allow create: if authorized(userId) && valid(request.resource.data, featureId)
+        && request.resource.data.version == 1 && request.resource.data.serverCreatedAt == request.time;
+      allow update: if authorized(userId) && valid(request.resource.data, featureId)
+        && request.resource.data.version == resource.data.version + 1
+        && request.resource.data.createdAt == resource.data.createdAt
+        && request.resource.data.serverCreatedAt == resource.data.serverCreatedAt;
+      allow delete: if false;
+    }
+    match /{document=**} { allow read, write: if false; }
+  }
+}
