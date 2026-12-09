@@ -1,5 +1,9 @@
 import { isAvenue } from './colors.js';
 export const NUMBERING = { none: 'Por identificar', even: 'Números pares', odd: 'Números impares', mixed: 'Pares e impares' };
+// Los rangos usan addressNumber en zonas/tramos; se conservan las reglas de sincronización existentes.
+export const hasCustomNumbering=f=>!!f&&['zone','sector','park','street'].includes(f.type)&&(!f.numbering||f.numbering==='none')&&!!f.addressNumber?.trim();
+export function numberingRange(f){if(!hasCustomNumbering(f))return null;const match=f.addressNumber.match(/^\s*(\d+)\s*[-–—]\s*(\d+)\s*$/);if(!match)return null;const start=Number(match[1]),end=Number(match[2]);return start<=end?[start,end]:null;}
+export const numberingLabel=f=>hasCustomNumbering(f)?f.addressNumber:({none:'Sin especificar',even:'Pares',odd:'Impares',mixed:'Pares e impares'}[f.numbering||'none']||'Sin especificar');
 export const AREA_KINDS = { urbanization: 'Urbanización', park: 'Parque', settlement: 'A.A.H.H. / asentamiento', street: 'Calle', passage: 'Pasaje', other: 'Otra zona' };
 export const CONTAINER_TYPES = new Set(['zone','sector','block','park','street']);
 export const parentId = f => f.blockId || f.parentId || '';

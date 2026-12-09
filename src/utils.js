@@ -1,6 +1,6 @@
 export const escapeHTML = (value = '') => String(value).replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 import { TYPES, DEFAULT_LOCATION } from './config.js';
-import { ancestorNames, NUMBERING, AREA_KINDS } from './hierarchy.js';
+import { ancestorNames, ancestors, NUMBERING, AREA_KINDS, numberingRange } from './hierarchy.js';
 export const uid = () => crypto.randomUUID();
 export function normalize(value) {
   return String(value || '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase().replace(/\b(manzana|mz|mza)\b/g, ' ').replace(/\b(urbanizacion|urb)\b/g, ' ').replace(/\ba[.\s]*a[.\s]*h[.\s]*h\.?/g, ' aahh ').replace(/\b(lote|lt)\b/g, ' ').replace(/[^a-z0-9]+/g, ' ').trim();
@@ -8,6 +8,8 @@ export function normalize(value) {
 export const title = f => f.type === 'block' ? `Mz. ${f.blockCode || f.name}` : f.name;
 export const subtitle = f => [f.urbanization, f.sector, f.district].filter(Boolean).join(' · ');
 export const coordinates = f => `${f.lat.toFixed(6)}, ${f.lng.toFixed(6)}`;
+const isRangeAddressQuery=(f,query,byId)=>/(?:^|\s)\d+$/.test(String(query).trim())&&![f,...ancestors(f,byId)].some(p=>normalize(p.name)===normalize(query));
+export function isRangeSearchMatch(f,query,byId=new Map()){const match=String(query).trim().match(/(?:^|\s)(\d+)$/),range=numberingRange(f);return !!(match&&range&&isRangeAddressQuery(f,query,byId)&&Number(match[1])>=range[0]&&Number(match[1])<=range[1]);}
 export function searchFeatures(features, query) {
   const byId = new Map(features.map(f => [f.id, f]));
   const tokens = normalize(query).split(' ').filter(Boolean);
@@ -15,6 +17,8 @@ export function searchFeatures(features, query) {
     if (f.deleted) return false;
     const parent = byId.get(f.blockId);
     const words = normalize([f.name, f.type==='pending'?'pendiente temporal':'', TYPES[f.type]?.label, AREA_KINDS[f.areaKind], NUMBERING[f.numbering], f.blockCode, f.urbanization, f.sector, f.district, f.province, f.department, f.description, f.references, title(parent || f), ancestorNames(f, byId), f.areaKind==='settlement'?'aahh asentamiento':f.areaKind==='urbanization'?'urbanizacion':f.areaKind==='park'?'parque':'', f.addressNumber, parent?.urbanization, parent?.sector, parent?.district].join(' ')).split(' ');
+    const range=numberingRange(f),numberQuery=isRangeAddressQuery(f,query,byId);
+    if(range&&numberQuery)return isRangeSearchMatch(f,query,byId)&&tokens.slice(0,-1).every(t=>words.some(w=>t.length===1?w===t:w.startsWith(t)));
     return tokens.every(t => words.some(w => w.startsWith(t)));
   });
 }

@@ -327,3 +327,6 @@ El botón **Mis áreas**, junto a Capas, muestra u oculta los dibujos y marcador
 ## Orden manual de entregas
 
 En Reparto, usa **Ordenar entregas** y los botones **Subir / Bajar** de cada parada. La lista, la siguiente entrega y los números del mapa siguen el orden elegido. Los paquetes de un mismo punto se mueven juntos y conservan sus códigos y estados. El orden queda guardado y se sincroniza con la cuenta, incluso si lo cambias sin conexión. Al modificar un orden calculado se retira ese recorrido previo; puedes navegar a cada destino con el orden manual o calcular de nuevo cuando quieras.
+
+### Numeración y edición de tramos
+En modo Editar, tocar un perímetro selecciona ese tramo sin seleccionar los demás. La búsqueda por nombre conserva la vista del grupo completo. Numeración → Otros permite texto libre y rangos como 1-100; se guardan en addressNumber con numbering none para mantener compatibilidad con las reglas actuales de Firebase. Al buscar Avenida A 91, un rango 1-100 se ofrece como resultado individual y se resalta su área; no se infiere la ubicación exacta de una casa. Los extremos son inclusivos: si dos rangos se superponen, aparecen ambas coincidencias.

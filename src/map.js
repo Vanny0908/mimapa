@@ -50,7 +50,7 @@ export class MapView {
     this.cancelDrawing();this.onGeometry(points,center);
   }
   focus(f) {
-    this.selected=f.id;this.selectedFamilyIds=familyIds(f.id,this.features||[]);
+    this.selected=f.id;this.selectedFamilyIds=this.individualSelection?new Set([f.id]):familyIds(f.id,this.features||[]);
     if(this.grouping?.groups.get(f.id)?.members.length>1){this.expandedGroups.clear();this.expandedGroups.add(f.id);}
     if(['zone','park','street','sector'].includes(f.type)){
       const points=(this.features||[]).filter(p=>!p.deleted&&this.selectedFamilyIds.has(p.id)).flatMap(p=>p.geometry?.length?p.geometry.map(v=>[v.lat,v.lng]):[[p.lat,p.lng]]);
@@ -60,7 +60,7 @@ export class MapView {
   armPlacement(callback){this.cancelDrawing();this.placement=callback;this.render();}
   setRouteGroups(ids){this.routeGroups=ids;this.render();}
 
-  update(features, enabled) { const colorIndex=new Map(features.map(f=>[f.id,f]));this.features = features.map(f=>({...f,color:categoryColor(f,colorIndex)||f.color})); this.enabled = enabled;this.grouping=mapGroups(this.features); this.selectedFamilyIds=familyIds(this.selected,features);this.render(); }
+  update(features, enabled) { const colorIndex=new Map(features.map(f=>[f.id,f]));this.features = features.map(f=>({...f,color:categoryColor(f,colorIndex)||f.color})); this.enabled = enabled;this.grouping=mapGroups(this.features); this.selectedFamilyIds=this.individualSelection?new Set([this.selected]):familyIds(this.selected,features);this.render(); }
   collapsedGroup(id,zoom){
     const group=this.grouping?.groups.get(id);if(!group)return false;
     if(!this.enabled.has(group.root.type)&&this.selected!==id&&!this.routeGroups?.has(id))return false;
@@ -84,7 +84,7 @@ export class MapView {
       if (f.deleted || (!this.enabled.has(f.type)&&!inGroup&&!inRoute)) continue;
       if (f.geometry && (zoom>=15||isSelected||inRoute) && (bounds.contains([f.lat,f.lng]) || L.latLngBounds(f.geometry.map(p => [p.lat,p.lng])).intersects(bounds))) {
         const poly = L.polygon(f.geometry.map(p => [p.lat,p.lng]), {renderer:inGroup?this.highlightRenderer:undefined,color:inRoute?'#305ed0':f.color,fillOpacity:inGroup?Math.max(f.opacity||.2,.16):this.showAreaFill?Math.min(f.opacity??.2,.12):0, opacity:isSelected||inGroup||inRoute?0.9:0.7, weight:isSelected||inGroup?3:inRoute?2.5:1.6, dashArray:inRoute?'8 5':undefined, className:inRoute?'route-area':inGroup?'group-area':'', interactive:!this.drawing&&!this.placement, pmIgnore: false }).addTo(this.layers);
-        poly.on('click', () => {if(!this.drawing&&!this.placement)this.onSelect(unified&&rootId===unified.root.id?unified.root:f);});
+        poly.on('click', () => {if(!this.drawing&&!this.placement)this.onSelect(this.mode!=='edit'&&unified&&rootId===unified.root.id?unified.root:f);});
         if (this.mode === 'edit' && isSelected && !this.drawing && !unified) {
           poly.pm.enable({ allowSelfIntersection: false, snappable: false, removeVertexOn: this.vertexRemoval ? 'click' : 'contextmenu', removeLayerBelowMinVertexCount: false });
           poly.on('pm:edit', () => { const points = poly.getLatLngs()[0].map(p => ({ lat: p.lat,lng: p.lng })); if (points.length >= 3) this.onGeometry(points, poly.getBounds().getCenter(), f); });

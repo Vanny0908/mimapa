@@ -3,14 +3,14 @@ import { createIcons, Search, MapPin, Layers, Settings, Plus, LocateFixed, Navig
 import { registerSW } from 'virtual:pwa-register';
 import { categoryColor, isAvenue } from './colors.js';
 import { APP_NAME, TYPES, COLORS } from './config.js';
-import { escapeHTML as esc, title, subtitle, coordinates, searchFeatures, newFeature, duplicateKey } from './utils.js';
+import { escapeHTML as esc, title, subtitle, coordinates, searchFeatures, isRangeSearchMatch, newFeature, duplicateKey } from './utils.js';
 import { configured, configurationError, watchAuth, loginGoogle, loginEmail, logout, resetPassword } from './auth.js';
 import { Repository } from './repository.js';
 import { acquireWriter } from './storage.js';
 import { MapView } from './map.js';
 import { Geolocation } from './geolocation.js';
 import { download, parseImport } from './transfer.js';
-import { NUMBERING, AREA_KINDS, CONTAINER_TYPES, hierarchyLabel, validateHierarchy, isSectionGroup, sectionParent } from './hierarchy.js';
+import { NUMBERING, AREA_KINDS, CONTAINER_TYPES, hierarchyLabel, validateHierarchy, isSectionGroup, sectionParent, numberingLabel } from './hierarchy.js';
 import { validateRun } from './deliveries.js';
 import { DeliveryPanel } from './delivery-ui.js';
 import { editorValues, prepareEditorData, inlineZone } from './editor-schema.js';
@@ -79,7 +79,7 @@ function modal(name, html, kicker='MI ESPACIO') { $('#modal-title').textContent=
 function closeModal() { $('#modal').close(); }
 $('#close-modal').onclick=closeModal;
 $('#modal').addEventListener('click',e=>{if(e.target===$('#modal')){const r=e.target.getBoundingClientRect();if(e.clientX<r.left||e.clientX>r.right||e.clientY<r.top||e.clientY>r.bottom)closeModal();}});
-const map = new MapView(showDetail, p=>openEditor(null,p), (points,center,f)=>{
+const map = new MapView(f=>showDetail(f,true,mode==='edit'), p=>openEditor(null,p), (points,center,f)=>{
   if(f){repo.save({...f,geometry:points,lat:center.lat,lng:center.lng}).catch(fail);}
   else {pendingGeometry=points;openEditor(null,center);}
 }, (f,p)=>repo.save({...f,lat:p.lat,lng:p.lng}).catch(fail));
@@ -172,7 +172,7 @@ function showDetail(f,focus=true,individual=false) {
   $('#copy-coords').onclick=()=>navigator.clipboard?.writeText(coordinates(f)).then(()=>toast('Coordenadas copiadas.')).catch(fail);
   $('#directions').onclick=()=>modal('Cómo llegar',`<p class="muted">Abre la navegación hacia ${esc(title(f))}.</p><div class="stack"><a class="primary" target="_blank" rel="noopener noreferrer" href="https://www.google.com/maps/dir/?api=1&destination=${f.lat},${f.lng}">${icon('navigation')}Google Maps ${icon('arrow-up-right')}</a><a class="secondary" target="_blank" rel="noopener noreferrer" href="https://maps.apple.com/?daddr=${f.lat},${f.lng}&dirflg=d">${icon('navigation')}Apple Maps ${icon('arrow-up-right')}</a></div>`);
   if(mode==='edit'){
-    $('#edit-feature').onclick=()=>{pendingGeometry=null;map.individualSelection=true;map.render();openEditor(f);};$('#delete-feature').onclick=()=>confirmDelete(f);
+    $('#edit-feature').onclick=()=>{pendingGeometry=null;showDetail(f,true,true);openEditor(f);};$('#delete-feature').onclick=()=>confirmDelete(f);
     if(f.geometry&&!wholeGroup){
       const toggle=document.createElement('button');toggle.className='text-button';toggle.textContent=map.vertexRemoval?'Terminar de quitar vértices':'Quitar vértices con un toque';
       toggle.onclick=()=>{map.vertexRemoval=!map.vertexRemoval;map.render();showDetail(f,false);};$('#detail').append(toggle);
@@ -182,7 +182,7 @@ function showDetail(f,focus=true,individual=false) {
     const descendants=repo.features.filter(p=>!p.deleted&&(p.parentId===f.id||p.blockId===f.id)),children=isSectionGroup(f)&&f.geometry?.length?[f,...descendants]:descendants;
     const inside=document.createElement('button');inside.className='secondary full-width';inside.id='view-children';inside.textContent=`Ver lugares dentro (${children.length})`;
     inside.onclick=()=>{
-      modal(`Dentro de ${title(f)}`,`<p class="small muted">${esc(hierarchyLabel(f,repo.features))}</p><div class="record-list">${children.map(p=>`<button class="result-row" data-child="${esc(p.id)}"><span><strong>${esc(labelledTitle(p))}</strong><small>${esc((parkOf(p)||isSectionGroup(p))?`Numeración: ${{none:'Sin especificar',even:'Pares',odd:'Impares',mixed:'Pares e impares'}[p.numbering||'none']}`:TYPES[p.type].label)}</small></span></button>`).join('')||'<p class="muted">Todavía no hay lugares asociados.</p>'}</div><button class="primary full-width" id="add-child">Agregar un lugar dentro</button>`,'MI CLASIFICACIÓN');
+      modal(`Dentro de ${title(f)}`,`<p class="small muted">${esc(hierarchyLabel(f,repo.features))}</p><div class="record-list">${children.map((p,i)=>`<button class="result-row" data-child="${esc(p.id)}"><span><strong>${esc(labelledTitle(p))}</strong><small>${esc((parkOf(p)||isSectionGroup(p))?`Tramo ${i+1} · Numeración: ${numberingLabel(p)}`:TYPES[p.type].label)}</small></span></button>`).join('')||'<p class="muted">Todavía no hay lugares asociados.</p>'}</div><button class="primary full-width" id="add-child">Agregar un lugar dentro</button>`,'MI CLASIFICACIÓN');
       for(const button of document.querySelectorAll('[data-child]'))button.onclick=()=>{closeModal();showDetail(repo.features.find(p=>p.id===button.dataset.child),true,true);};
       $('#add-child').onclick=()=>{pendingGeometry=null;setMode('register');openEditor({...editorValues(null,{lat:f.lat,lng:f.lng}),type:isSectionGroup(f)?'sector':f.type==='block'?'lot':'block',name:isSectionGroup(f)?'Por identificar':'',parentId:f.id},{lat:f.lat,lng:f.lng});toast('Indica el lugar y revisa sus coordenadas antes de guardar.');};
     };
@@ -193,7 +193,7 @@ function showDetail(f,focus=true,individual=false) {
   if(['zone','park','street'].includes(f.type)&&!isSectionGroup(f)){
     const expand=document.createElement('button');expand.id='toggle-group-map';expand.className='secondary full-width';expand.textContent=map.expandedGroups.has(f.id)?'Agrupar de nuevo en el mapa':'Mostrar manzanas / áreas en el mapa';expand.onclick=()=>{map.toggleGroup(f.id);showDetail(f,false);};$('#detail').append(expand);
   }
-  if(['park','sector'].includes(f.type)||isAvenue(f)){const policy=document.createElement('p');policy.className='small muted';policy.textContent=`Numeración: ${(isSectionGroup(f)||parkOf(f))?({none:'Sin especificar',even:'Pares',odd:'Impares',mixed:'Pares e impares'}[f.numbering||'none']):NUMBERING[f.numbering||'none']}`;$('#detail').append(policy);}
+  if(['park','sector'].includes(f.type)||isAvenue(f)){const policy=document.createElement('p');policy.className='small muted';policy.textContent=`Numeración: ${(isSectionGroup(f)||parkOf(f))?numberingLabel(f):NUMBERING[f.numbering||'none']}`;$('#detail').append(policy);}
   if(isSectionGroup(f)){
     const side=document.createElement('button');side.id=isAvenue(f)?'add-avenue-section':'add-park-side';side.className='primary full-width';side.textContent=isAvenue(f)?'Marcar otro tramo de esta avenida':'Marcar área de numeración del parque';side.onclick=()=>{editorReturn=null;pendingGeometry=null;setMode('register');const point={lat:f.lat,lng:f.lng},count=repo.features.filter(p=>!p.deleted&&p.parentId===f.id&&p.type==='sector').length+(f.geometry?1:0);openEditor({...editorValues(null,point),type:'sector',name:'Por identificar',numbering:'none',parentId:f.id},point);};$('#detail').append(side);
   }
@@ -234,7 +234,7 @@ function openEditor(f=null,point=null) {
     features:()=>repo.features,feature:f,readOnly:!repo.writable,parentCreation,
     onUseExisting:group=>{
       if(parentCreation&&editorReturn){restoreEditorContext(editorReturn,group);return;}
-      const park=isSectionGroup(group),shape=park?editorGeometry||null:null,count=repo.features.filter(p=>!p.deleted&&p.parentId===group.id&&p.type==='sector').length+(group.geometry?1:0);editorReturn=null;pendingGeometry=null;openEditor({...editorValues(null,{lat:Number(form.elements.lat.value),lng:Number(form.elements.lng.value)}),type:park?'sector':'block',name:park?NUMBERING[form.elements.numbering.value]:'',numbering:park?form.elements.numbering.value:'none',geometry:shape,parentId:group.id,urbanization:group.name,color:group.color});
+      const park=isSectionGroup(group),shape=park?editorGeometry||null:null,count=repo.features.filter(p=>!p.deleted&&p.parentId===group.id&&p.type==='sector').length+(group.geometry?1:0);editorReturn=null;pendingGeometry=null;openEditor({...editorValues(null,{lat:Number(form.elements.lat.value),lng:Number(form.elements.lng.value)}),type:park?'sector':'block',name:park?(NUMBERING[form.elements.numbering.value]||'Por identificar'):'',numbering:park?form.elements.numbering.value:'none',addressNumber:park?form.elements.customNumbering.value:'',geometry:shape,parentId:group.id,urbanization:group.name,color:group.color});
     },
     onCreateParent:()=>{const context=capture();editorReturn=context;pendingGeometry=null;openEditor({...editorValues(null,context.point),type:'zone',areaKind:'urbanization'},context.point);}
   });
@@ -275,15 +275,16 @@ map.onGeometry=(points,center,f)=>{if(f){originalGeometry(points,center,f);retur
 function formatDate(value){return value?new Date(value).toLocaleString('es-PE',{dateStyle:'medium',timeStyle:'short'}):'—';}
 function performSearch(){
   const query=$('#search').value.trim(),target=$('#suggestions');target.hidden=!query;if(!query)return;
-  const groups=searchGroups(repo.features,query).slice(0,8);
-  const result=f=>`<button class="result-row" data-result="${esc(f.id)}"><span class="result-icon" style="--marker:${colorFor(f)}">${icon(TYPES[f.type].icon)}</span><span><strong>${esc(labelledTitle(f))}</strong><small>${esc(subtitle(f)||placeTypeLabel(f))}</small></span>${icon('arrow-up-right')}</button>`;
+  const searchIndex=new globalThis.Map(repo.features.map(f=>[f.id,f])),rangeMatches=searchFeatures(repo.features,query).filter(f=>isRangeSearchMatch(f,query,searchIndex));
+  const groups=rangeMatches.length?rangeMatches.slice(0,8).map(f=>({root:null,matches:[f]})):searchGroups(repo.features,query).slice(0,8);
+  const result=f=>`<button class="result-row" data-result="${esc(f.id)}" ${rangeMatches.length?'data-individual="true"':''}><span class="result-icon" style="--marker:${colorFor(f)}">${icon(TYPES[f.type].icon)}</span><span><strong>${esc(labelledTitle(f))}</strong><small>${esc(rangeMatches.length?`Numeración: ${numberingLabel(f)}`:subtitle(f)||placeTypeLabel(f))}</small></span>${icon('arrow-up-right')}</button>`;
   target.innerHTML=groups.length?groups.map(group=>{
     if(!group.root)return group.matches.map(result).join('');
     const ids=familyIds(group.root.id,repo.features),blocks=repo.features.filter(f=>!f.deleted&&f.type==='block'&&ids.has(f.id)).length;
     const visibleMatches=isSectionGroup(group.root)?group.matches.filter(f=>f.type!=='sector'):group.matches;const parts=repo.features.filter(f=>!f.deleted&&f.type==='sector'&&ids.has(f.id)).length+(isSectionGroup(group.root)&&group.root.geometry?.length?1:0),groupSummary=blocks||!parts?`${blocks} manzanas`:`${parts} ${isAvenue(group.root)?'tramos':'secciones'}`;
     return `<section class="search-group"><button class="group-result" data-result="${esc(group.root.id)}"><span><strong>${esc(areaLabel(group.root))}</strong><small>${groupSummary} · ver grupo completo</small></span>${icon('layers')}</button>${visibleMatches.slice(0,3).map(result).join('')}${visibleMatches.length>3?`<button class="text-button" data-result="${esc(group.root.id)}">Ver ${group.matches.length} coincidencias en este grupo</button>`:''}</section>`;
   }).join(''):'<div class="empty-search">No hay coincidencias en tus registros.</div>';
-  target.querySelectorAll('[data-result]').forEach(button=>button.onclick=()=>{$('#search').blur();target.hidden=true;showDetail(repo.features.find(f=>f.id===button.dataset.result));});refreshIcons();
+  target.querySelectorAll('[data-result]').forEach(button=>button.onclick=()=>{$('#search').blur();target.hidden=true;showDetail(repo.features.find(f=>f.id===button.dataset.result),true,button.dataset.individual==='true');});refreshIcons();
 }
 $('#search').oninput=performSearch;$('#search').onfocus=performSearch;
 $('#search').onkeydown=e=>{if(e.key==='Escape')$('#suggestions').hidden=true;if(e.key==='Enter')$('#suggestions button')?.click();if(e.key==='ArrowDown'){$('#suggestions button')?.focus();e.preventDefault();}};
