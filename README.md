@@ -321,3 +321,5 @@ En la vista general se ocultan los puntos y contadores de grupos. Se pueden acti
 **Mi ubicación** solicita el permiso del navegador y centra el punto azul **Tú** con su círculo de precisión. Si el permiso ya está concedido, se intenta ubicar al abrir el mapa. **Seguir** actualiza la posición mientras la página está visible; al ocultarla se detiene. La pérdida temporal de señal no cancela el seguimiento y se muestran indicaciones cuando faltan permisos. Este marcador de ubicación no se guarda en tus registros ni se sube a Firebase.
 
 Las áreas ya dibujadas permanecen visibles en la vista general con bordes de su categoría y relleno suave, sin puntos ni contadores de grupos. Al buscar o abrir un grupo, sus áreas tienen un resaltado más fuerte. Puedes abrir un grupo tocando uno de sus perímetros guardados.
+
+El botón **Mis áreas**, junto a Capas, muestra u oculta los dibujos y marcadores guardados con un toque. Conserva la elección en ese navegador. La ubicación, los puntos temporales y las paradas de reparto siguen disponibles. Buscar y abrir un lugar registrado vuelve a activar sus áreas para poder verlo.

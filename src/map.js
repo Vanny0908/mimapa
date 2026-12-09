@@ -14,7 +14,7 @@ await import('@geoman-io/leaflet-geoman-free');
 export class MapView {
   constructor(onSelect, onAdd, onGeometry, onMove) {
     let view; try { view = JSON.parse(localStorage.getItem(VIEW_STORAGE_KEY)); } catch { /* posición predeterminada */ }
-    this.expandedGroups=new Set();this.showGroupMarkers=localStorage.getItem('map-group-markers')==='true';this.showAreaFill=localStorage.getItem('map-area-fill')!=='false';
+    this.expandedGroups=new Set();this.showSavedAreas=localStorage.getItem('map-show-saved-areas')!=='false';this.showGroupMarkers=localStorage.getItem('map-group-markers')==='true';this.showAreaFill=localStorage.getItem('map-area-fill')!=='false';
     this.map = L.map('map', { zoomControl: false, preferCanvas: true }).setView(view?.center || DEFAULT_CENTER, view?.zoom || 15);
     L.tileLayer('https://tile.openstreetmap.org/{z}/{x}/{y}.png', { maxZoom: 19, attribution: '&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a>' }).addTo(this.map);
     L.control.zoom({ position: 'bottomright' }).addTo(this.map);
@@ -80,6 +80,7 @@ export class MapView {
     for (const f of this.features) {
       const rootId=this.grouping?.membership.get(f.id),collapsed=this.collapsedGroup(rootId,zoom);
       const isSelected = this.selected === f.id;const inGroup=this.selectedFamilyIds?.has(f.id),inRoute=this.routeGroups?.has(f.id);
+      if(!this.showSavedAreas&&f.type!=='pending')continue;
       if (f.deleted || (!this.enabled.has(f.type)&&!inGroup&&!inRoute)) continue;
       if (f.geometry && (zoom>=15||isSelected||inRoute) && (bounds.contains([f.lat,f.lng]) || L.latLngBounds(f.geometry.map(p => [p.lat,p.lng])).intersects(bounds))) {
         const poly = L.polygon(f.geometry.map(p => [p.lat,p.lng]), {renderer:inGroup?this.highlightRenderer:undefined,color:inRoute?'#305ed0':f.color,fillOpacity:inGroup?Math.max(f.opacity||.2,.16):this.showAreaFill?Math.min(f.opacity??.2,.12):0, opacity:isSelected||inGroup||inRoute?0.9:0.7, weight:isSelected||inGroup?3:inRoute?2.5:1.6, dashArray:inRoute?'8 5':undefined, className:inRoute?'route-area':inGroup?'group-area':'', interactive:!this.drawing&&!this.placement, pmIgnore: false }).addTo(this.layers);
@@ -104,7 +105,7 @@ export class MapView {
         if (!groups.has(key)) groups.set(key, []); groups.get(key).push(f);
       } else this.marker(f);
     }
-    if(unified&&!this.drawing){const points=unified.members.flatMap(f=>f.geometry?.length?f.geometry.map(p=>[p.lat,p.lng]):[[f.lat,f.lng]]),center=L.latLngBounds(points).getCenter();this.marker(unified.root,center,true);}
+    if(this.showSavedAreas&&unified&&!this.drawing){const points=unified.members.flatMap(f=>f.geometry?.length?f.geometry.map(p=>[p.lat,p.lng]):[[f.lat,f.lng]]),center=L.latLngBounds(points).getCenter();this.marker(unified.root,center,true);}
     for (const group of groups.values()) {
       if (group.length === 1) { const f=group[0],rootId=this.grouping?.membership.get(f.id);if(rootId===f.id&&this.collapsedGroup(rootId,zoom))this.groupMarker(this.grouping.groups.get(rootId));else this.marker(f);continue; }
       const lat = group.reduce((s,f) => s+f.lat,0)/group.length, lng = group.reduce((s,f) => s+f.lng,0)/group.length;

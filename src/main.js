@@ -1,5 +1,5 @@
 import './styles.css';
-import { createIcons, Search, MapPin, Layers, Settings, Plus, LocateFixed, Navigation, Grid2X2, LandPlot, House, DoorOpen, Route, Store, Trees, Flag, X, ArrowUpRight, Pencil, Trash2, Download, Upload, LogIn, LogOut, Check, ChevronRight, Map, List, WifiOff, CircleCheck as CloudCheck, RefreshCw, Sun, Moon, CircleHelp, Undo2, TriangleAlert, Hexagon, CheckCheck, Copy } from 'lucide';
+import { createIcons, Search, MapPin, Layers, Settings, Plus, LocateFixed, Navigation, Grid2X2, LandPlot, House, DoorOpen, Route, Store, Trees, Flag, X, ArrowUpRight, Pencil, Trash2, Download, Upload, LogIn, LogOut, Check, ChevronRight, Map, List, WifiOff, CircleCheck as CloudCheck, RefreshCw, Sun, Moon, CircleHelp, Undo2, TriangleAlert, Hexagon, CheckCheck, Copy, Eye, EyeOff } from 'lucide';
 import { registerSW } from 'virtual:pwa-register';
 import { categoryColor, isAvenue } from './colors.js';
 import { APP_NAME, TYPES, COLORS } from './config.js';
@@ -18,7 +18,7 @@ import { editorIdentity, bindEditorIdentity } from './editor-fields.js';
 import { GroupingPanel } from './area-ui.js';
 import { searchGroups, familyIds, nextBlockCode, areaLabel } from './areas.js';
 
-const icons = { Search, MapPin, Layers, Settings, Plus, LocateFixed, Navigation, Grid2X2, LandPlot, House, DoorOpen, Route, Store, Trees, Flag, X, ArrowUpRight, Pencil, Trash2, Download, Upload, LogIn, LogOut, Check, ChevronRight, Map, List, WifiOff, CloudCheck, RefreshCw, Sun, Moon, CircleHelp, Undo2, TriangleAlert, Hexagon, CheckCheck, Copy };
+const icons = { Search, MapPin, Layers, Settings, Plus, LocateFixed, Navigation, Grid2X2, LandPlot, House, DoorOpen, Route, Store, Trees, Flag, X, ArrowUpRight, Pencil, Trash2, Download, Upload, LogIn, LogOut, Check, ChevronRight, Map, List, WifiOff, CloudCheck, RefreshCw, Sun, Moon, CircleHelp, Undo2, TriangleAlert, Hexagon, CheckCheck, Copy, Eye, EyeOff };
 const icon = name => `<i data-lucide="${name}" aria-hidden="true"></i>`;
 const refreshIcons = () => createIcons({ icons: { ...icons, Grid2x2: Grid2X2 }, attrs: { 'stroke-width': 1.7 } });
 const $ = s => document.querySelector(s);
@@ -57,7 +57,7 @@ $('#app').innerHTML=`
     <div id="map" aria-label="Mapa interactivo"></div>
     <header class="map-header"><div class="search-wrap"><div class="search-input">${icon('search')}<input id="search" type="search" autocomplete="off" aria-label="Buscar en mis registros" placeholder="Busca una manzana, lote o referencia"><kbd>/</kbd></div><div id="suggestions" class="suggestions" hidden></div></div><button class="icon-button settings-top" id="settings" aria-label="Configuración">${icon('settings')}</button></header>
     <div class="map-topline"><div class="place-badge">${icon('map-pin')}<span>Mi mapa personal</span></div><button id="sync-status" class="sync-badge" aria-live="polite"></button></div>
-    <div class="map-tools"><button class="icon-button" id="layers" aria-label="Capas">${icon('layers')}</button><span></span><button class="icon-button gps-control" id="gps" aria-label="Mi ubicación" title="Mostrar mi ubicación">${icon('locate-fixed')}<span id="gps-label">Mi ubicación</span></button><button class="icon-button gps-control" id="follow" aria-label="Seguir ubicación" aria-pressed="false" title="Seguir mi ubicación mientras me muevo">${icon('navigation')}<span>Seguir</span></button></div>
+    <div class="map-tools"><button class="icon-button" id="layers" aria-label="Capas">${icon('layers')}</button><button id="toggle-saved-areas" class="icon-button gps-control" aria-label="Mis áreas" aria-pressed="true" title="Ocultar mis áreas">${icon('eye')}<span>Mis áreas</span></button><span></span><button class="icon-button gps-control" id="gps" aria-label="Mi ubicación" title="Mostrar mi ubicación">${icon('locate-fixed')}<span id="gps-label">Mi ubicación</span></button><button class="icon-button gps-control" id="follow" aria-label="Seguir ubicación" aria-pressed="false" title="Seguir mi ubicación mientras me muevo">${icon('navigation')}<span>Seguir</span></button></div>
     <div class="mode-bar" role="group" aria-label="Modo de uso"><button data-mode="explore" class="active">${icon('map')}<span>Explorar</span></button><button data-mode="register">${icon('plus')}<span>Registrar</span></button><button data-mode="edit">${icon('pencil')}<span>Editar</span></button><button id="quick-pending" disabled aria-label="Punto temporal">${icon('flag')}<span>Punto temporal</span></button></div>
     <div id="mode-hint" class="mode-hint" hidden></div>
     <div id="rectangle-help" class="rectangle-help" hidden><span id="rectangle-message" role="status"></span><button type="button" id="cancel-area-draw">Cancelar selección</button></div>
@@ -84,6 +84,13 @@ const map = new MapView(showDetail, p=>openEditor(null,p), (points,center,f)=>{
   else {pendingGeometry=points;openEditor(null,center);}
 }, (f,p)=>repo.save({...f,lat:p.lat,lng:p.lng}).catch(fail));
 map.mode=mode;
+function setSavedAreasVisibility(visible){
+  map.showSavedAreas=visible;localStorage.setItem('map-show-saved-areas',String(visible));
+  const button=$('#toggle-saved-areas');button.setAttribute('aria-pressed',String(visible));button.classList.toggle('active',visible);button.title=visible?'Ocultar mis áreas':'Mostrar mis áreas';button.innerHTML=icon(visible?'eye':'eye-off')+'<span>Mis áreas</span>';
+  if(!visible)closeDetail();else map.render();refreshIcons();
+}
+$('#toggle-saved-areas').onclick=()=>setSavedAreasVisibility(!map.showSavedAreas);
+setSavedAreasVisibility(map.showSavedAreas);
 map.onSelectionState=message=>{$('#rectangle-help').hidden=!message;$('#rectangle-message').textContent=message||'';};
 function cancelAreaSelection(){const draft=drawDraft,note=pendingPlacementDraft;drawDraft=null;pendingPlacementDraft=null;map.cancelDrawing();if(draft)openEditor(draft,{lat:draft.lat,lng:draft.lng});else if(note&&note.scope===repo.scope)openPending(note.feature,note.point,note.text);}
 $('#cancel-area-draw').onclick=cancelAreaSelection;
@@ -155,6 +162,7 @@ watchAuth(async user=>{
 });
 function closeDetail(){map.individualSelection=false;map.expandedGroups.clear();selected=null;map.selected=null;map.selectedFamilyIds=new Set();$('#detail').hidden=true;map.render();}
 function showDetail(f,focus=true,individual=false) {
+  if(focus&&f&&f.type!=='pending'&&!map.showSavedAreas)setSavedAreasVisibility(true);
   if(focus&&f){const group=parkOf(f);if(group&&!individual)f=group;map.individualSelection=individual;}
   if(!f||f.deleted)return;f={...f,color:colorFor(f)};$('#detail').classList.toggle('group-detail',['zone','park','street','sector'].includes(f.type));selected=f.id;map.selected=f.id;if(focus)map.focus(f);
   const wholeGroup=!map.individualSelection&&isSectionGroup(f)&&repo.features.some(p=>!p.deleted&&(p.parentId===f.id||p.blockId===f.id));
