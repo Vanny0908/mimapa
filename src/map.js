@@ -14,7 +14,7 @@ await import('@geoman-io/leaflet-geoman-free');
 export class MapView {
   constructor(onSelect, onAdd, onGeometry, onMove) {
     let view; try { view = JSON.parse(localStorage.getItem(VIEW_STORAGE_KEY)); } catch { /* posición predeterminada */ }
-    this.expandedGroups=new Set();this.showGroupMarkers=localStorage.getItem('map-group-markers')==='true';this.showAreaFill=localStorage.getItem('map-area-fill')==='true';
+    this.expandedGroups=new Set();this.showGroupMarkers=localStorage.getItem('map-group-markers')==='true';this.showAreaFill=localStorage.getItem('map-area-fill')!=='false';
     this.map = L.map('map', { zoomControl: false, preferCanvas: true }).setView(view?.center || DEFAULT_CENTER, view?.zoom || 15);
     L.tileLayer('https://tile.openstreetmap.org/{z}/{x}/{y}.png', { maxZoom: 19, attribution: '&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a>' }).addTo(this.map);
     L.control.zoom({ position: 'bottomright' }).addTo(this.map);
@@ -81,8 +81,8 @@ export class MapView {
       const rootId=this.grouping?.membership.get(f.id),collapsed=this.collapsedGroup(rootId,zoom);
       const isSelected = this.selected === f.id;const inGroup=this.selectedFamilyIds?.has(f.id),inRoute=this.routeGroups?.has(f.id);
       if (f.deleted || (!this.enabled.has(f.type)&&!inGroup&&!inRoute)) continue;
-      if (f.geometry && (!collapsed||inGroup||inRoute) && (zoom>=15||isSelected||inRoute) && (bounds.contains([f.lat,f.lng]) || L.latLngBounds(f.geometry.map(p => [p.lat,p.lng])).intersects(bounds))) {
-        const poly = L.polygon(f.geometry.map(p => [p.lat,p.lng]), {renderer:inGroup?this.highlightRenderer:undefined,color:inRoute?'#305ed0':f.color,fillOpacity:inGroup?Math.max(f.opacity||.2,.16):this.showAreaFill?f.opacity:0, opacity:isSelected||inGroup||inRoute?0.9:0.55, weight:isSelected||inGroup?3:inRoute?2.5:1.2, dashArray:inRoute?'8 5':undefined, className:inRoute?'route-area':inGroup?'group-area':'', interactive:!this.drawing&&!this.placement, pmIgnore: false }).addTo(this.layers);
+      if (f.geometry && (zoom>=15||isSelected||inRoute) && (bounds.contains([f.lat,f.lng]) || L.latLngBounds(f.geometry.map(p => [p.lat,p.lng])).intersects(bounds))) {
+        const poly = L.polygon(f.geometry.map(p => [p.lat,p.lng]), {renderer:inGroup?this.highlightRenderer:undefined,color:inRoute?'#305ed0':f.color,fillOpacity:inGroup?Math.max(f.opacity||.2,.16):this.showAreaFill?Math.min(f.opacity??.2,.12):0, opacity:isSelected||inGroup||inRoute?0.9:0.7, weight:isSelected||inGroup?3:inRoute?2.5:1.6, dashArray:inRoute?'8 5':undefined, className:inRoute?'route-area':inGroup?'group-area':'', interactive:!this.drawing&&!this.placement, pmIgnore: false }).addTo(this.layers);
         poly.on('click', () => {if(!this.drawing&&!this.placement)this.onSelect(unified&&rootId===unified.root.id?unified.root:f);});
         if (this.mode === 'edit' && isSelected && !this.drawing && !unified) {
           poly.pm.enable({ allowSelfIntersection: false, snappable: false, removeVertexOn: this.vertexRemoval ? 'click' : 'contextmenu', removeLayerBelowMinVertexCount: false });

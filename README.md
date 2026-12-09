@@ -319,3 +319,5 @@ Al buscar un parque o una avenida, se abre el grupo completo, se resaltan todas 
 En la vista general se ocultan los puntos y contadores de grupos. Se pueden activar opcionalmente en Capas. Los puntos temporales, la ubicación y las paradas de reparto mantienen su función.
 
 **Mi ubicación** solicita el permiso del navegador y centra el punto azul **Tú** con su círculo de precisión. Si el permiso ya está concedido, se intenta ubicar al abrir el mapa. **Seguir** actualiza la posición mientras la página está visible; al ocultarla se detiene. La pérdida temporal de señal no cancela el seguimiento y se muestran indicaciones cuando faltan permisos. Este marcador de ubicación no se guarda en tus registros ni se sube a Firebase.
+
+Las áreas ya dibujadas permanecen visibles en la vista general con bordes de su categoría y relleno suave, sin puntos ni contadores de grupos. Al buscar o abrir un grupo, sus áreas tienen un resaltado más fuerte. Puedes abrir un grupo tocando uno de sus perímetros guardados.
